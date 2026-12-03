@@ -1,0 +1,70 @@
+---
+/**
+ * Portal Masuk Aplikasi Rapot Santri Rumah Qur'an Hidayatul Ilmi Cendekia.
+ */
+
+import '../styles/rapot.css';
+import Layout from '../layouts/Layout.astro';
+import { LoginForm } from '../components/islands/rapot/LoginForm';
+import { getHicContent } from '../services/hicCms';
+
+const { site, rumahQuran } = await getHicContent();
+---
+
+<Layout
+  title={`Masuk Portal Rapot | ${site.name}`}
+  description={`Halaman masuk admin dan guru untuk pengelolaan rapot santri ${rumahQuran.name}.`}
+  noIndex={true}
+>
+  <header class="portal-header rapot-no-print">
+    <div class="container portal-header-inner">
+      <a class="brand" href="/">
+        <img src={site.logo} width="40" height="40" alt="" />
+        <span class="brand-text">
+          <span class="brand-name">Hidayatul Ilmi Cendekia</span>
+          <span class="brand-sub">Portal Rapot Santri</span>
+        </span>
+      </a>
+      <a class="text-link portal-home-link" href="/">Beranda</a>
+    </div>
+  </header>
+
+  <main id="konten" class="login-main">
+    <div class="container">
+      <div class="login-grid">
+        <section class="login-brand-panel on-dark" aria-labelledby="login-title">
+          <div class="login-brand-top">
+            <div class="login-brand-mark">
+              <img
+                src="/images/program-quran-640.png"
+                width="52"
+                height="52"
+                alt="Logo Rumah Qur'an Hidayatul Ilmi Cendekia"
+              />
+              <span>{rumahQuran.shortName}</span>
+            </div>
+            <h1 id="login-title">Portal Rapot Santri</h1>
+            <p>
+              Pengelolaan nilai sikap, capaian Al-Qur&rsquo;an, enam muatan pelajaran, dan cetak
+              dokumen A4 dua halaman untuk guru kelas dan kepala lembaga.
+            </p>
+          </div>
+
+          <ul class="login-facts">
+            <li>
+              <strong>Akses khusus internal</strong>
+              Hanya guru kelas dan admin lembaga yang dapat mengubah nilai serta mencetak rapot.
+            </li>
+            <li>
+              <strong>Format cetak A4 dua halaman</strong>
+              Struktur penilaian dan tanda tangan mengikuti standar resmi lembaga, siap cetak atau
+              simpan PDF.
+            </li>
+          </ul>
+        </section>
+
+        <LoginForm client:load />
+      </div>
+    </div>
+  </main>
+</Layout>

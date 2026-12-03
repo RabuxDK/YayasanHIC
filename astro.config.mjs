@@ -12,10 +12,19 @@ export default defineConfig({
       changefreq: 'weekly',
       priority: 0.8,
       lastmod: new Date(),
+      filter: (page) => !/\/(login|rapot)(\/|$)/.test(page),
     }),
   ],
   vite: {
     plugins: [tailwindcss()],
+    server: {
+      proxy: {
+        '/api/rapot': {
+          target: process.env.RAPOT_DEV_API_TARGET || 'http://127.0.0.1:4100',
+          changeOrigin: true,
+        },
+      },
+    },
     optimizeDeps: {
       include: [
         'react',

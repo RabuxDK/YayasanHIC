@@ -1,0 +1,33 @@
+---
+/**
+ * Portal Meja Kerja Rapot Santri Rumah Qur'an Hidayatul Ilmi Cendekia.
+ */
+
+import '../styles/rapot.css';
+import Layout from '../layouts/Layout.astro';
+import { RapotApp } from '../components/islands/rapot/RapotApp';
+import { getHicContent } from '../services/hicCms';
+
+const { site, rumahQuran } = await getHicContent();
+---
+
+<Layout
+  title={`Portal Rapot Santri | ${site.name}`}
+  description={`Meja kerja penilaian dan cetak rapot santri A4 ${rumahQuran.name}.`}
+  noIndex={true}
+>
+  <noscript>
+    <main id="konten" class="rapot-content">
+      <div class="state-box">
+        <h1>JavaScript diperlukan untuk Portal Rapot</h1>
+        <p>
+          Aktifkan JavaScript di peramban Anda untuk masuk, mengisi nilai santri, dan mencetak rapot
+          A4.
+        </p>
+        <a class="btn btn-quiet rapot-btn-sm" href="/login">Kembali ke halaman masuk</a>
+      </div>
+    </main>
+  </noscript>
+
+  <RapotApp client:only="react" />
+</Layout>

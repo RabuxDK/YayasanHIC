@@ -1,0 +1,20 @@
+services:
+  rapot-api:
+    build: .
+    container_name: hic-rapot-api
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:4100:4100"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "4100"
+      DATABASE_PATH: "/data/rapot.sqlite"
+      CORS_ORIGIN: "https://hicgroup.or.id"
+      COOKIE_SECURE: "true"
+      SEED_ADMIN_PASSWORD: "${SEED_ADMIN_PASSWORD:-hic2026}"
+      SEED_GURU_PASSWORD: "${SEED_GURU_PASSWORD:-hic2026}"
+    volumes:
+      - hic_rapot_data:/data
+
+volumes:
+  hic_rapot_data:

@@ -24,3 +24,9 @@ Thumbs.db
 
 # Local asset dump (duplicate of public/)
 static/
+
+# Backend self-hosted SQLite data & env
+server/data/*.sqlite
+server/data/*.sqlite-wal
+server/data/*.sqlite-shm
+server/.env

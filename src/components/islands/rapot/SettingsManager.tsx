@@ -1,0 +1,1102 @@
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import type {
+  AcademicTerm,
+  InstitutionSettings,
+  RapotUser,
+  SubjectMaster,
+  UserRole,
+} from '../../../types/rapot';
+import {
+  DEFAULT_PREDICATE_THRESHOLDS,
+  formatPredicateRangeSummary,
+  getPredicateThresholds,
+  validatePredicateThresholds,
+} from '../../../services/rapotLogic';
+
+interface Props {
+  settings: InstitutionSettings;
+  terms: AcademicTerm[];
+  subjects: SubjectMaster[];
+  users: RapotUser[];
+  onSaveSettings: (next: InstitutionSettings, toastMessage?: string) => Promise<void>;
+  onSaveTerm: (payload: Omit<AcademicTerm, 'id'> & { id?: string }) => Promise<void>;
+  onSaveSubject: (payload: Omit<SubjectMaster, 'id'> & { id?: string }) => Promise<void>;
+  onDeleteSubject: (subjectId: string) => Promise<void>;
+  onSaveUser: (payload: {
+    id?: string;
+    username: string;
+    fullName: string;
+    role: UserRole;
+    password?: string;
+    isActive: boolean;
+  }) => Promise<void>;
+}
+
+const LOGO_PRESETS = [
+  { label: "Logo Rumah Qur'an HIC", url: '/images/program-quran-640.png' },
+  { label: 'Logo Yayasan HIC', url: '/images/logo-hic-320.png' },
+];
+
+export function SettingsManager({
+  settings,
+  terms,
+  subjects,
+  users,
+  onSaveSettings,
+  onSaveTerm,
+  onSaveSubject,
+  onDeleteSubject,
+  onSaveUser,
+}: Props) {
+  const [orgForm, setOrgForm] = useState<InstitutionSettings>(settings);
+  const [savingOrg, setSavingOrg] = useState(false);
+
+  const initialThresholds = getPredicateThresholds(settings);
+  const [predMinA, setPredMinA] = useState(String(initialThresholds.minA));
+  const [predMinB, setPredMinB] = useState(String(initialThresholds.minB));
+  const [predMinC, setPredMinC] = useState(String(initialThresholds.minC));
+  const [predError, setPredError] = useState('');
+  const [savingPred, setSavingPred] = useState(false);
+
+  const [academicYear, setAcademicYear] = useState('2026/2027');
+  const [semester, setSemester] = useState<1 | 2>(1);
+  const [reportDate, setReportDate] = useState('');
+  const [termError, setTermError] = useState('');
+
+  const [addUserOpen, setAddUserOpen] = useState(false);
+  const [newUsername, setNewUsername] = useState('');
+  const [newFullName, setNewFullName] = useState('');
+  const [newRole, setNewRole] = useState<UserRole>('guru');
+  const [newPassword, setNewPassword] = useState('');
+  const [userError, setUserError] = useState('');
+  const [addingUser, setAddingUser] = useState(false);
+
+  const [resetUser, setResetUser] = useState<RapotUser | null>(null);
+  const [resetPassword, setResetPassword] = useState('');
+  const [resetError, setResetError] = useState('');
+  const [resetSaving, setResetSaving] = useState(false);
+
+  const [editingSubjectId, setEditingSubjectId] = useState<string | null>(null);
+  const [subName, setSubName] = useState('');
+  const [subKkm, setSubKkm] = useState(70);
+  const [subTemplate, setSubTemplate] = useState('');
+
+  const [addSubjectOpen, setAddSubjectOpen] = useState(false);
+  const [newSubName, setNewSubName] = useState('');
+  const [newSubKkm, setNewSubKkm] = useState(70);
+  const [newSubTemplate, setNewSubTemplate] = useState(
+    'Alhamdulillah, ananda {nama} {predikat} dalam hal ...',
+  );
+  const [newSubError, setNewSubError] = useState('');
+  const [addingSubject, setAddingSubject] = useState(false);
+
+  useEffect(() => {
+    setOrgForm(settings);
+    const next = getPredicateThresholds(settings);
+    setPredMinA(String(next.minA));
+    setPredMinB(String(next.minB));
+    setPredMinC(String(next.minC));
+    setPredError('');
+  }, [settings]);
+
+  useEffect(() => {
+    if (!resetUser && !addSubjectOpen && !addUserOpen) return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      if (resetUser) setResetUser(null);
+      if (addSubjectOpen) setAddSubjectOpen(false);
+      if (addUserOpen) setAddUserOpen(false);
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [resetUser, addSubjectOpen, addUserOpen]);
+
+  async function handleSaveOrg(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSavingOrg(true);
+    try {
+      await onSaveSettings(
+        {
+          ...orgForm,
+          predicateMinA: settings.predicateMinA,
+          predicateMinB: settings.predicateMinB,
+          predicateMinC: settings.predicateMinC,
+        },
+        'Pengaturan kop dan kepala lembaga tersimpan.',
+      );
+    } finally {
+      setSavingOrg(false);
+    }
+  }
+
+  const parsedThresholds = {
+    minA: predMinA.trim() === '' ? Number.NaN : Number(predMinA),
+    minB: predMinB.trim() === '' ? Number.NaN : Number(predMinB),
+    minC: predMinC.trim() === '' ? Number.NaN : Number(predMinC),
+  };
+  const livePredValidation = validatePredicateThresholds(parsedThresholds);
+
+  async function handleSavePredicates(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPredError('');
+    if (livePredValidation) {
+      setPredError(livePredValidation);
+      return;
+    }
+    setSavingPred(true);
+    try {
+      await onSaveSettings(
+        {
+          ...settings,
+          predicateMinA: parsedThresholds.minA,
+          predicateMinB: parsedThresholds.minB,
+          predicateMinC: parsedThresholds.minC,
+        },
+        `Batas nilai predikat diperbarui (${formatPredicateRangeSummary(parsedThresholds)}).`,
+      );
+    } catch (err) {
+      setPredError(err instanceof Error ? err.message : 'Gagal menyimpan batas nilai predikat.');
+    } finally {
+      setSavingPred(false);
+    }
+  }
+
+  function handleResetPredicates() {
+    setPredMinA(String(DEFAULT_PREDICATE_THRESHOLDS.minA));
+    setPredMinB(String(DEFAULT_PREDICATE_THRESHOLDS.minB));
+    setPredMinC(String(DEFAULT_PREDICATE_THRESHOLDS.minC));
+    setPredError('');
+  }
+
+  async function handleAddTerm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setTermError('');
+    if (!academicYear.trim() || !reportDate.trim()) {
+      setTermError('Tahun ajaran dan tanggal cetak rapot wajib diisi.');
+      return;
+    }
+    await onSaveTerm({
+      academicYear: academicYear.trim(),
+      semester,
+      reportDate: reportDate.trim(),
+      isActive: true,
+    });
+    setReportDate('');
+  }
+
+  async function handleAddUser(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setUserError('');
+    if (!newUsername.trim() || !newFullName.trim() || newPassword.length < 6) {
+      setUserError('Username, nama lengkap, dan sandi minimal 6 karakter wajib diisi.');
+      return;
+    }
+    setAddingUser(true);
+    try {
+      await onSaveUser({
+        username: newUsername.trim(),
+        fullName: newFullName.trim(),
+        role: newRole,
+        password: newPassword,
+        isActive: true,
+      });
+      setNewUsername('');
+      setNewFullName('');
+      setNewPassword('');
+      setAddUserOpen(false);
+    } catch (err) {
+      setUserError(err instanceof Error ? err.message : 'Gagal membuat akun pengguna.');
+    } finally {
+      setAddingUser(false);
+    }
+  }
+
+  async function handleResetPasswordSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!resetUser) return;
+    setResetError('');
+    if (resetPassword.length < 6) {
+      setResetError('Kata sandi baru minimal 6 karakter.');
+      return;
+    }
+    setResetSaving(true);
+    try {
+      await onSaveUser({
+        id: resetUser.id,
+        username: resetUser.username,
+        fullName: resetUser.fullName,
+        role: resetUser.role,
+        password: resetPassword,
+        isActive: resetUser.isActive,
+      });
+      setResetUser(null);
+      setResetPassword('');
+    } catch (err) {
+      setResetError(err instanceof Error ? err.message : 'Gagal mereset kata sandi.');
+    } finally {
+      setResetSaving(false);
+    }
+  }
+
+  function startEditSubject(subject: SubjectMaster) {
+    setEditingSubjectId(subject.id);
+    setSubName(subject.name);
+    setSubKkm(subject.kkmDefault);
+    setSubTemplate(subject.competencyTemplate);
+  }
+
+  async function handleSaveSubject(subject: SubjectMaster) {
+    await onSaveSubject({
+      id: subject.id,
+      code: subject.code,
+      name: subName.trim() || subject.name,
+      kkmDefault: Math.max(1, Math.min(100, subKkm)),
+      sortOrder: subject.sortOrder,
+      competencyTemplate: subTemplate.trim() || subject.competencyTemplate,
+    });
+    setEditingSubjectId(null);
+  }
+
+  function openAddSubjectModal() {
+    setNewSubName('');
+    setNewSubKkm(70);
+    setNewSubTemplate('Alhamdulillah, ananda {nama} {predikat} dalam hal ...');
+    setNewSubError('');
+    setAddSubjectOpen(true);
+  }
+
+  async function handleAddSubject(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setNewSubError('');
+    const cleanName = newSubName.trim();
+    const cleanTemplate = newSubTemplate.trim();
+    if (!cleanName || !cleanTemplate) {
+      setNewSubError('Nama muatan pelajaran dan template deskripsi wajib diisi.');
+      return;
+    }
+
+    const baseSlug =
+      cleanName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'mapel';
+    const existingCodes = new Set(subjects.map((s) => s.code.toLowerCase()));
+    let code = baseSlug;
+    let suffix = 2;
+    while (existingCodes.has(code)) {
+      code = `${baseSlug}-${suffix}`;
+      suffix += 1;
+    }
+
+    const nextOrder =
+      subjects.reduce((max, item) => Math.max(max, item.sortOrder), 0) + 1;
+
+    setAddingSubject(true);
+    try {
+      await onSaveSubject({
+        code,
+        name: cleanName,
+        kkmDefault: Math.max(1, Math.min(100, newSubKkm || 70)),
+        sortOrder: nextOrder,
+        competencyTemplate: cleanTemplate,
+      });
+      setAddSubjectOpen(false);
+    } catch (err) {
+      setNewSubError(
+        err instanceof Error ? err.message : 'Gagal menambahkan muatan pelajaran.',
+      );
+    } finally {
+      setAddingSubject(false);
+    }
+  }
+
+  return (
+    <div className="mgr-grid rapot-no-print">
+      <div className="mgr-header">
+        <div className="wb-heading">
+          <h1>Pengaturan kop, semester, dan mapel</h1>
+          <p>
+            Perubahan kop lembaga dan nama kepala langsung tampil pada pratinjau dan cetakan rapot
+            A4.
+          </p>
+        </div>
+      </div>
+
+      {/* Baris 1: 2 kolom seimbang (Kop Lembaga | Tahun Ajaran & Semester) */}
+      <div className="settings-split">
+        <form className="wb-panel" onSubmit={handleSaveOrg}>
+          <div className="wb-section-head">
+            <div>
+              <h2>Kop lembaga dan tanda tangan</h2>
+              <p>Muncul pada bagian atas halaman 1 dan blok tanda tangan halaman 2.</p>
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="org-name">Nama lembaga (kop rapot)</label>
+            <input
+              id="org-name"
+              type="text"
+              className="input"
+              value={orgForm.name}
+              onChange={(e) => setOrgForm({ ...orgForm, name: e.target.value })}
+            />
+          </div>
+
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor="org-city">Kota / kabupaten cetak</label>
+              <input
+                id="org-city"
+                type="text"
+                className="input"
+                value={orgForm.city}
+                onChange={(e) => setOrgForm({ ...orgForm, city: e.target.value })}
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="org-logo">Logo kop</label>
+              <select
+                id="org-logo"
+                className="input"
+                value={orgForm.logoUrl}
+                onChange={(e) => setOrgForm({ ...orgForm, logoUrl: e.target.value })}
+              >
+                {LOGO_PRESETS.map((preset) => (
+                  <option key={preset.url} value={preset.url}>
+                    {preset.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="org-head-title">Jabatan kepala lembaga</label>
+            <input
+              id="org-head-title"
+              type="text"
+              className="input"
+              value={orgForm.headTitle}
+              onChange={(e) => setOrgForm({ ...orgForm, headTitle: e.target.value })}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="org-head-name">Nama dan gelar kepala lembaga</label>
+            <input
+              id="org-head-name"
+              type="text"
+              className="input"
+              value={orgForm.headName}
+              onChange={(e) => setOrgForm({ ...orgForm, headName: e.target.value })}
+            />
+          </div>
+
+          <p className="field-hint">
+            Template kalimat sikap, mapel, dan catatan doa dapat diatur di menu{' '}
+            <strong>Template deskripsi</strong>.
+          </p>
+
+          <div className="form-actions form-actions-end">
+            <button
+              type="submit"
+              className="btn rapot-btn-primary rapot-btn-sm"
+              disabled={savingOrg}
+            >
+              {savingOrg ? 'Menyimpan...' : 'Simpan pengaturan kop'}
+            </button>
+          </div>
+        </form>
+
+        <section className="wb-panel" aria-labelledby="term-heading">
+          <div className="wb-section-head">
+            <div>
+              <h2 id="term-heading">Tahun ajaran dan semester</h2>
+              <p>Tanggal cetak tampil di atas nama guru kelas pada halaman 2.</p>
+            </div>
+          </div>
+
+          <div className="mgr-table-wrap">
+            <table className="mgr-table mgr-table--compact">
+              <thead>
+                <tr>
+                  <th>T.A</th>
+                  <th>Sem</th>
+                  <th>Tanggal cetak</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {terms.map((t) => (
+                  <tr key={t.id}>
+                    <td className="num">{t.academicYear}</td>
+                    <td className="num">{t.semester}</td>
+                    <td>{t.reportDate}</td>
+                    <td>
+                      {t.isActive ? (
+                        <span className="status-tag" data-status="final">
+                          Aktif
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="wb-inline-btn"
+                          onClick={() => void onSaveTerm({ ...t, isActive: true })}
+                        >
+                          Aktifkan
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <form className="login-form" onSubmit={handleAddTerm}>
+            <div className="field-row">
+              <div className="field">
+                <label htmlFor="new-ta">Tahun ajaran baru</label>
+                <input
+                  id="new-ta"
+                  type="text"
+                  className="input"
+                  placeholder="2026/2027"
+                  value={academicYear}
+                  onChange={(e) => setAcademicYear(e.target.value)}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="new-sem">Semester</label>
+                <select
+                  id="new-sem"
+                  className="input"
+                  value={semester}
+                  onChange={(e) => setSemester(Number(e.target.value) as 1 | 2)}
+                >
+                  <option value={1}>Semester 1</option>
+                  <option value={2}>Semester 2</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="field">
+              <label htmlFor="new-date">Tanggal cetak rapot</label>
+              <input
+                id="new-date"
+                type="text"
+                className="input"
+                placeholder="Contoh: 20 Desember 2026"
+                value={reportDate}
+                onChange={(e) => setReportDate(e.target.value)}
+              />
+            </div>
+
+            {termError && (
+              <div className="form-status" data-tone="error" role="alert">
+                {termError}
+              </div>
+            )}
+
+            <div className="form-actions form-actions-end">
+              <button type="submit" className="btn btn-quiet rapot-btn-sm">
+                Tambah semester aktif
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
+
+      {/* Baris 2: Full-width Akun Guru & Admin */}
+      <section className="wb-panel" aria-labelledby="users-heading">
+        <div className="wb-section-head">
+          <div>
+            <h2 id="users-heading">Akun guru dan admin ({users.length})</h2>
+            <p>Guru kelas hanya melihat dan menilai santri di kelas binaannya.</p>
+          </div>
+          <button
+            type="button"
+            className="btn rapot-btn-primary rapot-btn-sm"
+            onClick={() => {
+              setNewUsername('');
+              setNewFullName('');
+              setNewRole('guru');
+              setNewPassword('');
+              setUserError('');
+              setAddUserOpen(true);
+            }}
+          >
+            Tambah akun
+          </button>
+        </div>
+
+        <div className="mgr-table-wrap">
+          <table className="mgr-table">
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Nama dan gelar</th>
+                <th>Peran</th>
+                <th>Tindakan</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => (
+                <tr key={u.id}>
+                  <td>{u.username}</td>
+                  <td>
+                    <strong>{u.fullName}</strong>
+                  </td>
+                  <td>{u.role === 'admin' ? 'Admin' : 'Guru kelas'}</td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn btn-quiet rapot-btn-sm"
+                      onClick={() => {
+                        setResetUser(u);
+                        setResetPassword('');
+                        setResetError('');
+                      }}
+                    >
+                      Reset sandi
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Baris 3: Full-width Master Muatan Pelajaran */}
+      {/* Baris 3: Full-width Batas Nilai Predikat */}
+      <form
+        className="wb-panel"
+        aria-labelledby="predicate-heading"
+        onSubmit={handleSavePredicates}
+      >
+        <div className="wb-section-head">
+          <div>
+            <h2 id="predicate-heading">Batas nilai predikat (A, B, C, D)</h2>
+            <p>
+              Digunakan otomatis pada Tabel C (Pengetahuan dan Keterampilan) saat guru mengisi nilai
+              santri.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="wb-inline-btn"
+            onClick={handleResetPredicates}
+          >
+            Reset standar (90 / 80 / 70)
+          </button>
+        </div>
+
+        <div className="predicate-grid">
+          <div className="field">
+            <label htmlFor="pred-min-a">Batas minimum A (Sangat baik)</label>
+            <input
+              id="pred-min-a"
+              type="number"
+              min={3}
+              max={100}
+              className="input num"
+              value={predMinA}
+              onChange={(e) => {
+                setPredMinA(e.target.value);
+                setPredError('');
+              }}
+            />
+            <span className="field-hint num">
+              Rentang:{' '}
+              {livePredValidation === null ? `${parsedThresholds.minA}-100` : '-'}
+            </span>
+          </div>
+
+          <div className="field">
+            <label htmlFor="pred-min-b">Batas minimum B (Baik)</label>
+            <input
+              id="pred-min-b"
+              type="number"
+              min={2}
+              max={99}
+              className="input num"
+              value={predMinB}
+              onChange={(e) => {
+                setPredMinB(e.target.value);
+                setPredError('');
+              }}
+            />
+            <span className="field-hint num">
+              Rentang:{' '}
+              {livePredValidation === null
+                ? `${parsedThresholds.minB}-${parsedThresholds.minA - 1}`
+                : '-'}
+            </span>
+          </div>
+
+          <div className="field">
+            <label htmlFor="pred-min-c">Batas minimum C (Cukup baik)</label>
+            <input
+              id="pred-min-c"
+              type="number"
+              min={1}
+              max={98}
+              className="input num"
+              value={predMinC}
+              onChange={(e) => {
+                setPredMinC(e.target.value);
+                setPredError('');
+              }}
+            />
+            <span className="field-hint num">
+              Rentang:{' '}
+              {livePredValidation === null
+                ? `${parsedThresholds.minC}-${parsedThresholds.minB - 1}`
+                : '-'}
+            </span>
+          </div>
+
+          <div className="field">
+            <span className="field-label">Predikat D (Perlu bimbingan)</span>
+            <div className="predicate-d-box num" aria-label="Rentang otomatis predikat D">
+              {livePredValidation === null ? `< ${parsedThresholds.minC}` : '-'}
+            </div>
+            <span className="field-hint">Otomatis di bawah batas C</span>
+          </div>
+        </div>
+
+        {(predError || livePredValidation) && (
+          <div className="form-status" data-tone="error" role="alert">
+            {predError || livePredValidation}
+          </div>
+        )}
+
+        <div className="form-actions form-actions-end">
+          <button
+            type="submit"
+            className="btn rapot-btn-primary rapot-btn-sm"
+            disabled={savingPred || livePredValidation !== null}
+            aria-busy={savingPred}
+          >
+            {savingPred ? 'Menyimpan...' : 'Simpan batas predikat'}
+          </button>
+        </div>
+      </form>
+
+      {/* Baris 4: Full-width Master Muatan Pelajaran */}
+      <section className="wb-panel" aria-labelledby="mapel-heading">
+        <div className="wb-section-head">
+          <div>
+            <h2 id="mapel-heading">Master muatan pelajaran ({subjects.length})</h2>
+            <p>
+              Template kompetensi dipakai otomatis untuk menyusun deskripsi nilai pada Tabel C.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn rapot-btn-primary rapot-btn-sm"
+            onClick={openAddSubjectModal}
+          >
+            Tambah muatan pelajaran
+          </button>
+        </div>
+
+        <div className="mgr-table-wrap">
+          <table className="mgr-table">
+            <thead>
+              <tr>
+                <th>No</th>
+                <th>Muatan pelajaran</th>
+                <th>KKM</th>
+                <th>Template kompetensi deskripsi</th>
+                <th>Tindakan</th>
+              </tr>
+            </thead>
+            <tbody>
+              {subjects.map((subject, idx) => {
+                const isEditing = editingSubjectId === subject.id;
+                return (
+                  <tr key={subject.id}>
+                    <td className="num">{idx + 1}</td>
+                    <td>
+                      {isEditing ? (
+                        <input
+                          type="text"
+                          className="input"
+                          value={subName}
+                          onChange={(e) => setSubName(e.target.value)}
+                        />
+                      ) : (
+                        <strong>{subject.name}</strong>
+                      )}
+                    </td>
+                    <td className="num">
+                      {isEditing ? (
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          className="input num"
+                          value={subKkm}
+                          onChange={(e) => setSubKkm(Number(e.target.value))}
+                        />
+                      ) : (
+                        subject.kkmDefault
+                      )}
+                    </td>
+                    <td>
+                      {isEditing ? (
+                        <textarea
+                          className="input"
+                          rows={2}
+                          value={subTemplate}
+                          onChange={(e) => setSubTemplate(e.target.value)}
+                        />
+                      ) : (
+                        subject.competencyTemplate
+                      )}
+                    </td>
+                    <td>
+                      {isEditing ? (
+                        <div className="mgr-row-actions">
+                          <button
+                            type="button"
+                            className="btn rapot-btn-primary rapot-btn-sm"
+                            onClick={() => void handleSaveSubject(subject)}
+                          >
+                            Simpan
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-quiet rapot-btn-sm"
+                            onClick={() => setEditingSubjectId(null)}
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="mgr-row-actions">
+                          <button
+                            type="button"
+                            className="btn btn-quiet rapot-btn-sm"
+                            onClick={() => startEditSubject(subject)}
+                          >
+                            Ubah
+                          </button>
+                          <button
+                            type="button"
+                            className="btn rapot-btn-danger rapot-btn-sm"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Hapus muatan pelajaran "${subject.name}"? Mapel yang sudah dipakai di rapot tidak dapat dihapus.`,
+                                )
+                              ) {
+                                void onDeleteSubject(subject.id);
+                              }
+                            }}
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Modal Tambah Muatan Pelajaran */}
+      {addSubjectOpen && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAddSubjectOpen(false);
+          }}
+        >
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-add-subject-title"
+          >
+            <div className="modal-head">
+              <h2 id="modal-add-subject-title">Tambah muatan pelajaran baru</h2>
+              <button
+                type="button"
+                className="wb-inline-btn"
+                onClick={() => setAddSubjectOpen(false)}
+              >
+                Tutup
+              </button>
+            </div>
+
+            <form className="login-form" onSubmit={handleAddSubject}>
+              <p className="field-hint">
+                Mapel baru otomatis tampil di formulir penilaian dan menu Template deskripsi.
+              </p>
+
+              <div className="field-row">
+                <div className="field">
+                  <label htmlFor="new-sub-name">Nama muatan pelajaran</label>
+                  <input
+                    id="new-sub-name"
+                    type="text"
+                    className="input"
+                    placeholder="Contoh: Bahasa Arab Dasar"
+                    value={newSubName}
+                    onChange={(e) => setNewSubName(e.target.value)}
+                    disabled={addingSubject}
+                  />
+                </div>
+
+                <div className="field">
+                  <label htmlFor="new-sub-kkm">KKM bawaan</label>
+                  <input
+                    id="new-sub-kkm"
+                    type="number"
+                    min={1}
+                    max={100}
+                    className="input num"
+                    value={newSubKkm}
+                    onChange={(e) => setNewSubKkm(Number(e.target.value))}
+                    disabled={addingSubject}
+                  />
+                </div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="new-sub-tpl">
+                  Template deskripsi (gunakan {'{nama}'} dan {'{predikat}'})
+                </label>
+                <textarea
+                  id="new-sub-tpl"
+                  className="input"
+                  rows={3}
+                  value={newSubTemplate}
+                  onChange={(e) => setNewSubTemplate(e.target.value)}
+                  disabled={addingSubject}
+                />
+              </div>
+
+              {newSubError && (
+                <div className="form-status" data-tone="error" role="alert">
+                  {newSubError}
+                </div>
+              )}
+
+              <div className="form-actions form-actions-end">
+                <button
+                  type="button"
+                  className="btn btn-quiet rapot-btn-sm"
+                  onClick={() => setAddSubjectOpen(false)}
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-solid rapot-btn-sm"
+                  disabled={addingSubject}
+                  aria-busy={addingSubject}
+                >
+                  {addingSubject ? 'Menambahkan...' : 'Simpan mapel'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Tambah Akun */}
+      {addUserOpen && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setAddUserOpen(false);
+          }}
+        >
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-add-user-title"
+          >
+            <div className="modal-head">
+              <h2 id="modal-add-user-title">Tambah akun guru atau admin</h2>
+              <button
+                type="button"
+                className="wb-inline-btn"
+                onClick={() => setAddUserOpen(false)}
+              >
+                Tutup
+              </button>
+            </div>
+
+            <form className="login-form" onSubmit={handleAddUser}>
+              <div className="field-row">
+                <div className="field">
+                  <label htmlFor="u-name">Username</label>
+                  <input
+                    id="u-name"
+                    type="text"
+                    className="input"
+                    placeholder="Contoh: ustadzah_siti"
+                    value={newUsername}
+                    onChange={(e) => setNewUsername(e.target.value)}
+                    disabled={addingUser}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="u-role">Peran</label>
+                  <select
+                    id="u-role"
+                    className="input"
+                    value={newRole}
+                    onChange={(e) => setNewRole(e.target.value as UserRole)}
+                    disabled={addingUser}
+                  >
+                    <option value="guru">Guru kelas</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="u-full">Nama lengkap dan gelar</label>
+                <input
+                  id="u-full"
+                  type="text"
+                  className="input"
+                  placeholder="Nama guru untuk tanda tangan rapot"
+                  value={newFullName}
+                  onChange={(e) => setNewFullName(e.target.value)}
+                  disabled={addingUser}
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="u-pass">Kata sandi awal (minimal 6 karakter)</label>
+                <input
+                  id="u-pass"
+                  type="password"
+                  className="input"
+                  placeholder="Minimal 6 karakter"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  disabled={addingUser}
+                />
+              </div>
+
+              {userError && (
+                <div className="form-status" data-tone="error" role="alert">
+                  {userError}
+                </div>
+              )}
+
+              <div className="form-actions form-actions-end">
+                <button
+                  type="button"
+                  className="btn btn-quiet rapot-btn-sm"
+                  onClick={() => setAddUserOpen(false)}
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-solid rapot-btn-sm"
+                  disabled={addingUser}
+                  aria-busy={addingUser}
+                >
+                  {addingUser ? 'Menyimpan...' : 'Simpan akun'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Reset Sandi */}
+      {resetUser && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setResetUser(null);
+          }}
+        >
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-reset-pwd-title"
+          >
+            <div className="modal-head">
+              <h2 id="modal-reset-pwd-title">Reset kata sandi akun</h2>
+              <button
+                type="button"
+                className="wb-inline-btn"
+                onClick={() => setResetUser(null)}
+              >
+                Tutup
+              </button>
+            </div>
+
+            <form className="login-form" onSubmit={handleResetPasswordSubmit}>
+              <p className="field-hint">
+                Menyetel ulang kata sandi untuk <strong>{resetUser.fullName}</strong> (
+                {resetUser.username}). Semua sesi aktif akun tersebut akan keluar otomatis.
+              </p>
+
+              <div className="field">
+                <label htmlFor="reset-pwd-input">Kata sandi baru (minimal 6 karakter)</label>
+                <input
+                  id="reset-pwd-input"
+                  type="password"
+                  className="input"
+                  autoComplete="new-password"
+                  placeholder="Masukkan kata sandi baru"
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  disabled={resetSaving}
+                />
+              </div>
+
+              {resetError && (
+                <div className="form-status" data-tone="error" role="alert">
+                  {resetError}
+                </div>
+              )}
+
+              <div className="form-actions form-actions-end">
+                <button
+                  type="button"
+                  className="btn btn-quiet rapot-btn-sm"
+                  onClick={() => setResetUser(null)}
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-solid rapot-btn-sm"
+                  disabled={resetSaving}
+                  aria-busy={resetSaving}
+                >
+                  {resetSaving ? 'Menyimpan...' : 'Simpan sandi baru'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

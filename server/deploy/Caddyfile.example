@@ -1,0 +1,11 @@
+hicgroup.or.id {
+    handle /api/rapot* {
+        reverse_proxy 127.0.0.1:4100
+    }
+
+    handle {
+        root * /var/www/hicgroup/dist
+        file_server
+        try_files {path} {path}/ /404.html
+    }
+}
