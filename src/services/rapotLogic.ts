@@ -223,6 +223,26 @@ export function formatTahsinFromJilid(jilid: string): string {
   return `Tilawati Jilid ${clean}`;
 }
 
+export function applyFairScoreCurve(
+  scores: (number | null)[],
+  targetMin: number,
+  targetMax: number,
+): (number | null)[] {
+  const valid = scores.filter((v): v is number => v !== null && !Number.isNaN(v));
+  if (valid.length === 0) return scores;
+  const minVal = Math.min(...valid);
+  const maxVal = Math.max(...valid);
+  const clampedMin = Math.max(0, Math.min(100, Math.round(targetMin)));
+  const clampedMax = Math.max(clampedMin, Math.min(100, Math.round(targetMax)));
+
+  return scores.map((v) => {
+    if (v === null || Number.isNaN(v)) return null;
+    if (maxVal === minVal) return clampedMax;
+    const scaled = clampedMin + ((v - minVal) / (maxVal - minVal)) * (clampedMax - clampedMin);
+    return Math.min(100, Math.max(0, Math.round(scaled)));
+  });
+}
+
 export function getReportDisplayStatus(report?: ReportCardData | null): ReportDisplayStatus {
   if (!report) return 'ungraded';
   if (report.status === 'final') return 'final';

@@ -1,5 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import {
+  Archive,
+  Award,
+  BookOpen,
+  ClipboardEdit,
+  FileText,
+  KeyRound,
+  Layers,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  Printer,
+  RefreshCw,
+  School,
+  Search,
+  Users,
+  X,
+} from 'lucide-react';
 import type {
   AcademicTerm,
   ClassRoom,
@@ -27,105 +45,57 @@ import {
   upsertStudent,
 } from '../../../services/rapotApi';
 import { RapotDashboard } from './RapotDashboard';
-import { RapotWorkbench } from './RapotWorkbench';
 import { StudentsManager } from './StudentsManager';
-import { TemplateManager } from './TemplateManager';
 import { SettingsManager } from './SettingsManager';
+import { SubjectsView } from './SubjectsView';
+import { ScoresMatrixView } from './ScoresMatrixView';
+import { AttitudeQuranView } from './AttitudeQuranView';
+import { NotesAttendanceView } from './NotesAttendanceView';
+import { BackupExportView } from './BackupExportView';
+import { PrintCenterView } from './PrintCenterView';
 import { RapotPrintSheet, type PrintableReportEntry } from './RapotPrintSheet';
+import { LegerPrintSheet, type LegerPrintJob } from './LegerPrintSheet';
 import { PrintBatchModal, type BatchPrintPreset } from './PrintBatchModal';
 
-type AppTab = 'dashboard' | 'workbench' | 'students' | 'templates' | 'settings';
+type AppTab =
+  | 'dashboard'
+  | 'institution'
+  | 'students'
+  | 'subjects'
+  | 'scores'
+  | 'attitude'
+  | 'notes'
+  | 'backup'
+  | 'print';
 
-const TAB_TITLES: Record<AppTab, string> = {
-  dashboard: 'Dashboard',
-  workbench: 'Penilaian dan cetak',
-  students: 'Santri dan kelas',
-  templates: 'Template deskripsi',
-  settings: 'Kop dan pengaturan',
-};
-
-function NavIcon({ kind }: { kind: AppTab }) {
-  switch (kind) {
-    case 'dashboard':
-      return (
-        <svg className="rapot-nav-icon" width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
-          <rect x="2.5" y="2.5" width="6" height="6" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.7" />
-          <rect x="11.5" y="2.5" width="6" height="6" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.7" />
-          <rect x="2.5" y="11.5" width="6" height="6" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.7" />
-          <rect x="11.5" y="11.5" width="6" height="6" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.7" />
-        </svg>
-      );
-    case 'workbench':
-      return (
-        <svg className="rapot-nav-icon" width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
-          <path
-            d="M4.5 2.5h8l3 3v12h-11v-15Z"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinejoin="round"
-          />
-          <path d="M7.5 9.5h5M7.5 13h5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-        </svg>
-      );
-    case 'students':
-      return (
-        <svg className="rapot-nav-icon" width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="8" cy="6.5" r="2.8" fill="none" stroke="currentColor" strokeWidth="1.7" />
-          <path
-            d="M3 16.5c.6-2.8 2.4-4.2 5-4.2s4.4 1.4 5 4.2"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-          />
-          <path
-            d="M14 9.5c1.7.4 2.8 1.6 3.2 3.8"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-          />
-        </svg>
-      );
-    case 'templates':
-      return (
-        <svg className="rapot-nav-icon" width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
-          <rect x="3" y="3" width="14" height="14" rx="2" fill="none" stroke="currentColor" strokeWidth="1.7" />
-          <path d="M6.5 7.5h7M6.5 10.5h7M6.5 13.5h4.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-        </svg>
-      );
-    case 'settings':
-      return (
-        <svg className="rapot-nav-icon" width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="10" cy="10" r="2.7" fill="none" stroke="currentColor" strokeWidth="1.7" />
-          <path
-            d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-          />
-        </svg>
-      );
-  }
-}
+type ActivePrintJob =
+  | { kind: 'rapot'; entries: PrintableReportEntry[]; term: AcademicTerm }
+  | { kind: 'leger'; job: LegerPrintJob; term: AcademicTerm };
 
 export function RapotApp() {
   const [data, setData] = useState<RapotBootstrapPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<AppTab>('dashboard');
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeTermId, setActiveTermId] = useState('');
+
+  // State navigasi lintas menu
   const [selectedStudentId, setSelectedStudentId] = useState('');
   const [selectedClassFilter, setSelectedClassFilter] = useState('all');
+  const [selectedSubjectId, setSelectedSubjectId] = useState<string | undefined>(undefined);
+  const [scoresMode, setScoresMode] = useState<'matrix' | 'student'>('matrix');
+
+  // Pencarian global di Topbar
+  const [globalQuery, setGlobalQuery] = useState('');
+  const [searchFocused, setSearchFocused] = useState(false);
+
   const [toast, setToast] = useState<{ tone: 'ok' | 'error' | 'note'; text: string } | null>(null);
-  const [printJob, setPrintJob] = useState<{
-    entries: PrintableReportEntry[];
-    term: AcademicTerm;
-  } | null>(null);
+  const [printJob, setPrintJob] = useState<ActivePrintJob | null>(null);
   const [batchPrintPreset, setBatchPrintPreset] = useState<BatchPrintPreset | null>(null);
+
+  // Modal Ganti Kata Sandi
   const [pwdModalOpen, setPwdModalOpen] = useState(false);
   const [currentPwd, setCurrentPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
@@ -140,44 +110,50 @@ export function RapotApp() {
 
   useEffect(() => {
     if (!toast) return;
-    const id = window.setTimeout(() => setToast(null), 4200);
-    return () => window.clearTimeout(id);
+    const timer = window.setTimeout(() => setToast(null), 4200);
+    return () => window.clearTimeout(timer);
   }, [toast]);
 
   useEffect(() => {
     if (!menuOpen && !pwdModalOpen) return;
-    function onKeyDown(event: KeyboardEvent) {
+    const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       if (pwdModalOpen) setPwdModalOpen(false);
       else if (menuOpen) setMenuOpen(false);
-    }
+    };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [menuOpen, pwdModalOpen]);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
     setError('');
     try {
       const payload = await fetchBootstrap();
       setData(payload);
-      const currentTerm = payload.terms.find((t) => t.isActive) ?? payload.terms[0];
-      if (currentTerm) setActiveTermId((prev) => prev || currentTerm.id);
-      if (payload.students[0]) setSelectedStudentId((prev) => prev || payload.students[0].id);
+      setActiveTermId((prev) => {
+        if (prev && payload.terms.some((t) => t.id === prev)) return prev;
+        const activeTerm = payload.terms.find((t) => t.isActive) ?? payload.terms[0];
+        return activeTerm?.id ?? '';
+      });
+      setSelectedStudentId((prev) => prev || payload.students[0]?.id || '');
+      if (isRefresh) showToast('ok', 'Data terbaru berhasil dimuat dari server.');
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Gagal memuat data portal rapot.';
-      if (/sesi|401|masuk/i.test(message)) {
+      if (message === 'UNAUTHENTICATED') {
         window.location.replace('/login');
         return;
       }
       setError(message);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  }, []);
+  }, [showToast]);
 
   useEffect(() => {
-    void loadData();
+    void loadData(false);
   }, [loadData]);
 
   useEffect(() => {
@@ -188,7 +164,7 @@ export function RapotApp() {
     window.addEventListener('afterprint', handleAfterPrint);
     const timer = window.setTimeout(() => {
       window.print();
-    }, 80);
+    }, 90);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener('afterprint', handleAfterPrint);
@@ -199,6 +175,19 @@ export function RapotApp() {
     if (!data) return null;
     return data.terms.find((t) => t.id === activeTermId) ?? data.terms[0] ?? null;
   }, [data, activeTermId]);
+
+  const globalResults = useMemo(() => {
+    const q = globalQuery.trim().toLowerCase();
+    if (!q || !data) return { students: [] as StudentRecord[], subjects: [] as SubjectMaster[] };
+    return {
+      students: data.students
+        .filter((s) => s.fullName.toLowerCase().includes(q) || s.nis.toLowerCase().includes(q))
+        .slice(0, 5),
+      subjects: data.subjects
+        .filter((sub) => sub.name.toLowerCase().includes(q))
+        .slice(0, 4),
+    };
+  }, [data, globalQuery]);
 
   function selectTab(nextTab: AppTab) {
     setTab(nextTab);
@@ -252,7 +241,7 @@ export function RapotApp() {
     }
   }
 
-  async function handleSaveReport(report: ReportCardData) {
+  async function handleSaveReport(report: ReportCardData, opts?: { silent?: boolean }) {
     const saved = await saveReportCard(report);
     setData((prev) => {
       if (!prev) return prev;
@@ -264,12 +253,35 @@ export function RapotApp() {
       else nextReports.push(saved);
       return { ...prev, reports: nextReports };
     });
-    showToast(
-      'ok',
-      saved.status === 'final'
-        ? 'Rapot disimpan dan ditandai siap cetak.'
-        : 'Draft rapot berhasil disimpan.',
-    );
+    if (!opts?.silent) {
+      showToast(
+        'ok',
+        saved.status === 'final'
+          ? 'Rapot disimpan dan ditandai siap cetak.'
+          : 'Draft rapot berhasil disimpan.',
+      );
+    }
+  }
+
+  async function handleSaveReportsBatch(reportsToSave: ReportCardData[], successMessage: string) {
+    const savedList: ReportCardData[] = [];
+    for (const rep of reportsToSave) {
+      const saved = await saveReportCard(rep);
+      savedList.push(saved);
+    }
+    setData((prev) => {
+      if (!prev) return prev;
+      const nextReports = [...prev.reports];
+      for (const saved of savedList) {
+        const idx = nextReports.findIndex(
+          (r) => r.studentId === saved.studentId && r.termId === saved.termId,
+        );
+        if (idx >= 0) nextReports[idx] = saved;
+        else nextReports.push(saved);
+      }
+      return { ...prev, reports: nextReports };
+    });
+    showToast('ok', successMessage);
   }
 
   async function handleUpsertStudent(payload: Omit<StudentRecord, 'id'> & { id?: string }) {
@@ -282,6 +294,7 @@ export function RapotApp() {
       else nextStudents.push(saved);
       return { ...prev, students: nextStudents };
     });
+    setSelectedStudentId(saved.id);
     showToast('ok', `Data santri ${saved.fullName} tersimpan.`);
   }
 
@@ -301,12 +314,12 @@ export function RapotApp() {
   async function handleBulkImport(
     items: { nis: string; fullName: string; classId: string; defaultJilid: string }[],
   ): Promise<number> {
-    const created = await bulkImportStudents(items);
-    if (created.length > 0) {
-      setData((prev) => (prev ? { ...prev, students: [...prev.students, ...created] } : prev));
-      showToast('ok', `${created.length} santri berhasil diimpor.`);
+    const added = await bulkImportStudents(items);
+    if (added.length > 0) {
+      setData((prev) => (prev ? { ...prev, students: [...prev.students, ...added] } : prev));
+      showToast('ok', `${added.length} santri berhasil diimpor.`);
     }
-    return created.length;
+    return added.length;
   }
 
   async function handleUpsertClass(payload: Omit<ClassRoom, 'id'> & { id?: string }) {
@@ -324,7 +337,7 @@ export function RapotApp() {
 
   async function handleSaveSettings(
     nextSettings: InstitutionSettings,
-    toastMessage = 'Pengaturan kop dan kepala lembaga tersimpan.',
+    toastMessage = 'Pengaturan lembaga tersimpan.',
   ) {
     const saved = await saveSettings(nextSettings);
     setData((prev) => (prev ? { ...prev, settings: saved } : prev));
@@ -353,7 +366,10 @@ export function RapotApp() {
   async function handleSaveSubject(payload: Omit<SubjectMaster, 'id'> & { id?: string }) {
     const subjects = await saveSubjectMaster(payload);
     setData((prev) => (prev ? { ...prev, subjects } : prev));
-    showToast('ok', payload.id ? 'Muatan pelajaran diperbarui.' : 'Muatan pelajaran baru ditambahkan.');
+    showToast(
+      'ok',
+      payload.id ? 'Muatan pelajaran diperbarui.' : 'Muatan pelajaran baru ditambahkan.',
+    );
   }
 
   async function handleDeleteSubject(subjectId: string) {
@@ -406,7 +422,7 @@ export function RapotApp() {
               <button
                 type="button"
                 className="btn rapot-btn-primary rapot-btn-sm"
-                onClick={() => void loadData()}
+                onClick={() => void loadData(false)}
               >
                 Coba muat ulang
               </button>
@@ -420,170 +436,252 @@ export function RapotApp() {
     );
   }
 
-  const navItems: { id: AppTab; label: string }[] = [
-    { id: 'dashboard', label: 'Dashboard' },
-    { id: 'workbench', label: 'Penilaian dan cetak' },
-    { id: 'students', label: 'Santri dan kelas' },
-    { id: 'templates', label: 'Template deskripsi' },
+  const primaryMenu: { id: AppTab; label: string; icon: typeof LayoutDashboard }[] = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     ...(data.user.role === 'admin'
-      ? [{ id: 'settings' as const, label: 'Kop dan pengaturan' }]
+      ? [{ id: 'institution' as const, label: 'Data lembaga', icon: School }]
       : []),
+    { id: 'students', label: 'Kelas & santri', icon: Users },
+    { id: 'subjects', label: 'Mata pelajaran', icon: BookOpen },
+    { id: 'scores', label: 'Input nilai & deskripsi', icon: ClipboardEdit },
+    { id: 'attitude', label: "Sikap & Al-Qur'an", icon: Award },
+    { id: 'notes', label: 'Catatan & kehadiran', icon: Layers },
+    { id: 'backup', label: 'Backup & data', icon: Archive },
   ];
 
+  const hasSearchResults =
+    globalResults.students.length > 0 || globalResults.subjects.length > 0;
+
   return (
-    <div className="rapot-shell">
+    <div
+      className="rapot-shell"
+      data-print-kind={printJob?.kind ?? undefined}
+    >
       <div className="rapot-layout rapot-no-print">
         {menuOpen && (
           <div
             className="rapot-drawer-backdrop"
-            aria-hidden="true"
+            role="presentation"
             onClick={() => setMenuOpen(false)}
           />
         )}
 
+        {/* SIDEBAR 280px ala E-Rapor HTML */}
         <aside
           id="rapot-sidemenu"
           className="rapot-sidebar"
-          data-open={menuOpen ? 'true' : undefined}
-          aria-label="Navigasi samping portal rapot"
+          data-open={menuOpen ? 'true' : 'false'}
+          aria-label="Navigasi Portal Rapot"
         >
           <div className="rapot-sidebar-top">
-            <div className="rapot-sidebar-brandrow">
-              <a className="rapot-brand" href="/">
-                <img src={data.settings.logoUrl} width="38" height="38" alt="" />
-                <div>
-                  <span className="rapot-brand-title">Rapot Santri HIC</span>
-                  <span className="rapot-brand-sub">Portal internal lembaga</span>
-                </div>
-              </a>
+            <div className="rapot-sidebar-brand">
+              {data.settings.logoUrl.trim() ? (
+                <img src={data.settings.logoUrl.trim()} alt={`Logo ${data.settings.name}`} />
+              ) : (
+                <span className="rapot-sidebar-logo-fallback" aria-hidden="true">
+                  <School size={20} />
+                </span>
+              )}
+              <div className="rapot-sidebar-brand-text">
+                <strong>Rapot Santri</strong>
+                <span>Rumah Qur'an HIC</span>
+              </div>
               <button
                 type="button"
-                className="wb-inline-btn rapot-sidebar-close"
-                aria-label="Tutup menu samping"
+                className="rapot-sidebar-close"
+                aria-label="Tutup menu navigasi"
                 onClick={() => setMenuOpen(false)}
               >
-                Tutup
+                <X size={18} aria-hidden="true" />
               </button>
-            </div>
-
-            <div className="field">
-              <label htmlFor="sidebar-term">Semester aktif</label>
-              <select
-                id="sidebar-term"
-                className="input rapot-sidebar-select"
-                value={activeTerm.id}
-                onChange={(e) => setActiveTermId(e.target.value)}
-              >
-                {data.terms.map((term) => (
-                  <option key={term.id} value={term.id}>
-                    Sem {term.semester} ({term.academicYear})
-                  </option>
-                ))}
-              </select>
             </div>
 
             <nav className="rapot-sidenav" aria-label="Menu portal rapot">
-              {navItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className="rapot-nav-btn"
-                  aria-current={tab === item.id ? 'page' : undefined}
-                  onClick={() => selectTab(item.id)}
-                >
-                  <NavIcon kind={item.id} />
-                  <span>{item.label}</span>
-                </button>
-              ))}
+              {primaryMenu.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="rapot-nav-btn"
+                    aria-current={tab === item.id ? 'page' : undefined}
+                    onClick={() => selectTab(item.id)}
+                  >
+                    <Icon className="rapot-nav-icon" size={18} aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+
+              <hr className="er-nav-sep" />
+
+              <button
+                type="button"
+                className="rapot-nav-btn rapot-nav-btn--print"
+                aria-current={tab === 'print' ? 'page' : undefined}
+                onClick={() => selectTab('print')}
+              >
+                <Printer className="rapot-nav-icon" size={18} aria-hidden="true" />
+                <span>Cetak rapot</span>
+              </button>
             </nav>
           </div>
 
-          <div className="rapot-sidebar-foot">
-            <div className="rapot-sidebar-user">
-              <strong>{data.user.fullName}</strong>
-              <span>{data.user.role === 'admin' ? 'Admin lembaga' : 'Guru kelas'}</span>
+          <div className="er-sidebar-cta">
+            <div className="er-sidebar-cta-icon">
+              <FileText size={18} aria-hidden="true" />
             </div>
-            <div className="rapot-foot-actions">
-              <button
-                type="button"
-                className="rapot-icon-btn"
-                aria-label="Ganti kata sandi"
-                title="Ganti kata sandi"
-                onClick={openChangePassword}
-              >
-                <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
-                  <circle
-                    cx="7.2"
-                    cy="10"
-                    r="3.3"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.7"
-                  />
-                  <path
-                    d="M10.5 10H17M14.5 10v2.5M17 10v2"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.7"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
-              <button
-                type="button"
-                className="rapot-logout-btn"
-                aria-label="Keluar dari portal"
-                title="Keluar"
-                onClick={() => void handleLogout()}
-              >
-                <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
-                  <path
-                    d="M8 3.5H4.8A1.3 1.3 0 0 0 3.5 4.8v10.4a1.3 1.3 0 0 0 1.3 1.3H8"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.7"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M12.5 6.5 16 10l-3.5 3.5M15.8 10H8"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.7"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
-            </div>
+            <strong>Siap cetak rapot?</strong>
+            <p>Buka modul untuk mencetak rapot A4 atau leger nilai.</p>
+            <button
+              type="button"
+              className="btn btn-quiet rapot-btn-sm er-sidebar-cta-btn"
+              onClick={() => selectTab('print')}
+            >
+              Buka modul cetak
+            </button>
           </div>
         </aside>
 
+        {/* AREA UTAMA: TOPBAR 64px + KONTEN SCROLLABLE */}
         <div className="rapot-main-col">
-          <header className="rapot-mobilebar">
-            <button
-              type="button"
-              className="nav-toggle rapot-menu-trigger"
-              aria-expanded={menuOpen}
-              aria-controls="rapot-sidemenu"
-              onClick={() => setMenuOpen((prev) => !prev)}
-            >
-              <svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
-                <path
-                  d="M3 5h14M3 10h14M3 15h14"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
+          <header className="er-topbar">
+            <div className="er-topbar-left">
+              <button
+                type="button"
+                className="btn btn-quiet rapot-btn-sm rapot-menu-trigger"
+                aria-expanded={menuOpen}
+                aria-controls="rapot-sidemenu"
+                onClick={() => setMenuOpen((prev) => !prev)}
+              >
+                <Menu size={18} aria-hidden="true" />
+                <span>Menu</span>
+              </button>
+
+              <div className="er-search-box">
+                <Search className="er-search-icon" size={16} aria-hidden="true" />
+                <input
+                  type="search"
+                  className="er-search-input"
+                  aria-label="Cari santri atau muatan pelajaran"
+                  placeholder="Cari santri, muatan pelajaran..."
+                  value={globalQuery}
+                  onFocus={() => setSearchFocused(true)}
+                  onBlur={() => window.setTimeout(() => setSearchFocused(false), 180)}
+                  onChange={(e) => setGlobalQuery(e.target.value)}
                 />
-              </svg>
-              <span>Menu</span>
-            </button>
-            <span className="rapot-mobilebar-title">{TAB_TITLES[tab]}</span>
-            <span className="rapot-mobilebar-term">
-              Sem {activeTerm.semester} ({activeTerm.academicYear})
-            </span>
+                {searchFocused && globalQuery.trim() && (
+                  <div className="er-search-dropdown" role="listbox" aria-label="Hasil pencarian cepat">
+                    {!hasSearchResults ? (
+                      <div className="er-search-empty">Tidak ada santri atau mapel yang cocok.</div>
+                    ) : (
+                      <>
+                        {globalResults.students.map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            className="er-search-item"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setSelectedStudentId(st.id);
+                              setScoresMode('student');
+                              setGlobalQuery('');
+                              selectTab('scores');
+                            }}
+                          >
+                            <strong>{st.fullName}</strong>
+                            <span className="num">Santri ({st.nis})</span>
+                          </button>
+                        ))}
+                        {globalResults.subjects.map((sub) => (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            className="er-search-item"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setSelectedSubjectId(sub.id);
+                              setScoresMode('matrix');
+                              setGlobalQuery('');
+                              selectTab('scores');
+                            }}
+                          >
+                            <strong>{sub.name}</strong>
+                            <span>Mapel (KKM {sub.kkmDefault})</span>
+                          </button>
+                        ))}
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="er-topbar-right">
+              <div className="er-school-pill">
+                <School size={15} aria-hidden="true" />
+                <span className="er-school-pill-name">{data.settings.name}</span>
+                <label className="sr-only" htmlFor="sidebar-term">
+                  Semester aktif
+                </label>
+                <select
+                  id="sidebar-term"
+                  className="er-term-select"
+                  value={activeTerm.id}
+                  onChange={(e) => setActiveTermId(e.target.value)}
+                >
+                  {data.terms.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      Sem {t.semester} ({t.academicYear})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                className="rapot-icon-btn"
+                aria-label="Muat ulang data dari server"
+                title="Muat ulang data"
+                disabled={refreshing}
+                onClick={() => void loadData(true)}
+              >
+                <RefreshCw
+                  size={17}
+                  aria-hidden="true"
+                  className={refreshing ? 'er-spin' : undefined}
+                />
+              </button>
+
+              <span className="er-topbar-divider" aria-hidden="true" />
+
+              <div className="er-topbar-user">
+                <div className="er-topbar-user-meta">
+                  <strong>{data.user.fullName}</strong>
+                  <span>{data.user.role === 'admin' ? 'Admin lembaga' : 'Guru kelas'}</span>
+                </div>
+                <div className="rapot-foot-actions">
+                  <button
+                    type="button"
+                    className="rapot-icon-btn"
+                    aria-label="Ganti kata sandi"
+                    title="Ganti kata sandi"
+                    onClick={openChangePassword}
+                  >
+                    <KeyRound size={17} aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    className="rapot-logout-btn"
+                    aria-label="Keluar dari portal"
+                    title="Keluar"
+                    onClick={() => void handleLogout()}
+                  >
+                    <LogOut size={17} aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            </div>
           </header>
 
           <main id="konten" className="rapot-content">
@@ -597,35 +695,33 @@ export function RapotApp() {
                 students={data.students}
                 subjects={data.subjects}
                 reports={data.reports}
-                onOpenWorkbench={(opts) => {
+                onOpenScores={(opts) => {
                   if (opts?.studentId) setSelectedStudentId(opts.studentId);
                   if (opts?.classId) setSelectedClassFilter(opts.classId);
                   else setSelectedClassFilter('all');
-                  selectTab('workbench');
+                  setScoresMode(opts?.mode ?? 'matrix');
+                  selectTab('scores');
                 }}
                 onOpenStudents={() => selectTab('students')}
-                onOpenSettings={() => selectTab('settings')}
+                onOpenInstitution={() => selectTab('institution')}
+                onOpenSubjects={() => selectTab('subjects')}
+                onOpenPrintCenter={() => selectTab('print')}
                 onOpenBatchPrint={(preset) => setBatchPrintPreset(preset ?? {})}
               />
             )}
 
-            {tab === 'workbench' && (
-              <RapotWorkbench
-                user={data.user}
+            {tab === 'institution' && data.user.role === 'admin' && (
+              <SettingsManager
                 settings={data.settings}
-                term={activeTerm}
-                users={data.users}
-                classes={data.classes}
-                students={data.students}
+                terms={data.terms}
                 subjects={data.subjects}
-                reports={data.reports}
-                initialStudentId={selectedStudentId}
-                initialClassFilter={selectedClassFilter}
-                onSelectStudentId={setSelectedStudentId}
-                onSaveReport={handleSaveReport}
-                onPrintEntries={(entries) => setPrintJob({ entries, term: activeTerm })}
-                onOpenBatchPrint={(preset) => setBatchPrintPreset(preset ?? {})}
-                onOpenStudentsTab={() => selectTab('students')}
+                users={data.users}
+                hideSubjectsSection={true}
+                onSaveSettings={handleSaveSettings}
+                onSaveTerm={handleSaveTerm}
+                onSaveSubject={handleSaveSubject}
+                onDeleteSubject={handleDeleteSubject}
+                onSaveUser={handleSaveUser}
               />
             )}
 
@@ -647,35 +743,112 @@ export function RapotApp() {
                   if (targetTermId) setActiveTermId(targetTermId);
                   setSelectedStudentId(studentId);
                   setSelectedClassFilter('all');
-                  selectTab('workbench');
+                  setScoresMode('student');
+                  selectTab('scores');
                 }}
                 onPrintArchiveReport={(entry, docTerm) =>
-                  setPrintJob({ entries: [entry], term: docTerm })
+                  setPrintJob({ kind: 'rapot', entries: [entry], term: docTerm })
                 }
                 onOpenBatchPrint={(preset) => setBatchPrintPreset(preset ?? {})}
               />
             )}
 
-            {tab === 'templates' && (
-              <TemplateManager
+            {tab === 'subjects' && (
+              <SubjectsView
+                user={data.user}
                 settings={data.settings}
                 subjects={data.subjects}
                 sampleStudentName={data.students[0]?.fullName || 'Rasya Hafidz Aurino'}
+                onSaveSubject={handleSaveSubject}
+                onDeleteSubject={handleDeleteSubject}
                 onSaveTemplates={handleSaveTemplates}
               />
             )}
 
-            {tab === 'settings' && data.user.role === 'admin' && (
-              <SettingsManager
+            {tab === 'scores' && (
+              <ScoresMatrixView
+                user={data.user}
                 settings={data.settings}
-                terms={data.terms}
-                subjects={data.subjects}
+                term={activeTerm}
                 users={data.users}
-                onSaveSettings={handleSaveSettings}
-                onSaveTerm={handleSaveTerm}
-                onSaveSubject={handleSaveSubject}
-                onDeleteSubject={handleDeleteSubject}
-                onSaveUser={handleSaveUser}
+                classes={data.classes}
+                students={data.students}
+                subjects={data.subjects}
+                reports={data.reports}
+                initialStudentId={selectedStudentId}
+                initialClassFilter={selectedClassFilter}
+                initialSubjectId={selectedSubjectId}
+                initialMode={scoresMode}
+                onSelectStudentId={setSelectedStudentId}
+                onSaveReport={handleSaveReport}
+                onSaveReportsBatch={handleSaveReportsBatch}
+                onPrintEntries={(entries) =>
+                  setPrintJob({ kind: 'rapot', entries, term: activeTerm })
+                }
+                onOpenBatchPrint={(preset) => setBatchPrintPreset(preset ?? {})}
+                onOpenStudentsTab={() => selectTab('students')}
+              />
+            )}
+
+            {tab === 'attitude' && (
+              <AttitudeQuranView
+                user={data.user}
+                settings={data.settings}
+                term={activeTerm}
+                users={data.users}
+                classes={data.classes}
+                students={data.students}
+                subjects={data.subjects}
+                reports={data.reports}
+                onSaveReportsBatch={handleSaveReportsBatch}
+              />
+            )}
+
+            {tab === 'notes' && (
+              <NotesAttendanceView
+                user={data.user}
+                settings={data.settings}
+                term={activeTerm}
+                users={data.users}
+                classes={data.classes}
+                students={data.students}
+                subjects={data.subjects}
+                reports={data.reports}
+                onSaveReportsBatch={handleSaveReportsBatch}
+              />
+            )}
+
+            {tab === 'backup' && (
+              <BackupExportView
+                user={data.user}
+                settings={data.settings}
+                term={activeTerm}
+                terms={data.terms}
+                classes={data.classes}
+                students={data.students}
+                subjects={data.subjects}
+                reports={data.reports}
+              />
+            )}
+
+            {tab === 'print' && (
+              <PrintCenterView
+                user={data.user}
+                settings={data.settings}
+                term={activeTerm}
+                terms={data.terms}
+                users={data.users}
+                classes={data.classes}
+                students={data.students}
+                subjects={data.subjects}
+                reports={data.reports}
+                onPrintRapot={(entries, targetTerm) =>
+                  setPrintJob({ kind: 'rapot', entries, term: targetTerm })
+                }
+                onPrintLeger={(job, targetTerm) =>
+                  setPrintJob({ kind: 'leger', job, term: targetTerm })
+                }
+                onOpenBatchPrint={(preset) => setBatchPrintPreset(preset ?? {})}
               />
             )}
           </main>
@@ -684,12 +857,23 @@ export function RapotApp() {
 
       {/* Kontainer cetak khusus A4 (hanya muncul saat window.print) */}
       {printJob && (
-        <div className="rapot-print-only" aria-hidden="true">
-          <RapotPrintSheet
-            entries={printJob.entries}
-            settings={data.settings}
-            term={printJob.term}
-          />
+        <div
+          className={`rapot-print-only ${printJob.kind === 'leger' ? 'rapot-print-leger' : ''}`}
+          aria-hidden="true"
+        >
+          {printJob.kind === 'rapot' ? (
+            <RapotPrintSheet
+              entries={printJob.entries}
+              settings={data.settings}
+              term={printJob.term}
+            />
+          ) : (
+            <LegerPrintSheet
+              job={printJob.job}
+              settings={data.settings}
+              term={printJob.term}
+            />
+          )}
         </div>
       )}
 
@@ -705,7 +889,9 @@ export function RapotApp() {
           reports={data.reports}
           preset={batchPrintPreset}
           onClose={() => setBatchPrintPreset(null)}
-          onPrintEntries={(entries) => setPrintJob({ entries, term: activeTerm })}
+          onPrintEntries={(entries) =>
+            setPrintJob({ kind: 'rapot', entries, term: activeTerm })
+          }
         />
       )}
 
@@ -779,7 +965,7 @@ export function RapotApp() {
                 />
               </div>
 
-              <label className="check">
+              <label className="pwd-show-toggle">
                 <input
                   type="checkbox"
                   checked={showPwdFields}
@@ -804,7 +990,7 @@ export function RapotApp() {
                 </button>
                 <button
                   type="submit"
-                  className="btn btn-solid rapot-btn-sm"
+                  className="btn rapot-btn-primary rapot-btn-sm"
                   disabled={pwdSaving}
                   aria-busy={pwdSaving}
                 >
@@ -817,7 +1003,7 @@ export function RapotApp() {
       )}
 
       {toast && (
-        <div className="rapot-toast rapot-no-print" data-tone={toast.tone} role="status" aria-live="polite">
+        <div className="rapot-toast rapot-no-print" data-tone={toast.tone} role="status">
           <span>{toast.text}</span>
           <button
             type="button"
@@ -825,7 +1011,7 @@ export function RapotApp() {
             aria-label="Tutup pemberitahuan"
             onClick={() => setToast(null)}
           >
-            &times;
+            <X size={16} aria-hidden="true" />
           </button>
         </div>
       )}

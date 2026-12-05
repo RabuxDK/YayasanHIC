@@ -36,9 +36,9 @@ export function RapotPrintSheet({ entries, settings, term }: Props) {
               aria-label={`Rapot halaman 1 untuk ${student.fullName}`}
             >
               <header className="rapot-kop">
-                {settings.logoUrl && (
+                {settings.logoUrl.trim() && (
                   <img
-                    src={settings.logoUrl}
+                    src={settings.logoUrl.trim()}
                     width={60}
                     height={60}
                     alt={`Logo ${settings.name}`}

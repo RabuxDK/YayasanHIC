@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
+import { ImageOff, School, Trash2, Upload } from 'lucide-react';
 import type {
   AcademicTerm,
   InstitutionSettings,
@@ -19,6 +20,7 @@ interface Props {
   terms: AcademicTerm[];
   subjects: SubjectMaster[];
   users: RapotUser[];
+  hideSubjectsSection?: boolean;
   onSaveSettings: (next: InstitutionSettings, toastMessage?: string) => Promise<void>;
   onSaveTerm: (payload: Omit<AcademicTerm, 'id'> & { id?: string }) => Promise<void>;
   onSaveSubject: (payload: Omit<SubjectMaster, 'id'> & { id?: string }) => Promise<void>;
@@ -34,15 +36,71 @@ interface Props {
 }
 
 const LOGO_PRESETS = [
-  { label: "Logo Rumah Qur'an HIC", url: '/images/program-quran-640.png' },
+  { label: "Logo Rumah Qur'an", url: '/images/program-quran-640.png' },
   { label: 'Logo Yayasan HIC', url: '/images/logo-hic-320.png' },
 ];
+
+const MAX_LOGO_FILE_BYTES = 2 * 1024 * 1024;
+const MAX_LOGO_DIMENSION = 240;
+
+function isValidLogoSource(raw: string): boolean {
+  const val = raw.trim();
+  if (!val) return true;
+  if (val.startsWith('/')) return true;
+  if (/^https?:\/\//i.test(val)) return true;
+  if (/^data:image\/(png|jpeg|jpg|webp|svg\+xml);base64,/i.test(val)) return true;
+  return false;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function compressLogoFile(file: File): Promise<string> {
+  if (file.type === 'image/svg+xml') {
+    const dataUrl = await readFileAsDataUrl(file);
+    if (dataUrl.length > 200_000) {
+      throw new Error('Ukuran file SVG terlalu besar. Gunakan gambar di bawah 150 KB.');
+    }
+    return dataUrl;
+  }
+
+  const rawUrl = await readFileAsDataUrl(file);
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, MAX_LOGO_DIMENSION / Math.max(img.width || 1, img.height || 1));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(rawUrl);
+        return;
+      }
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      const output = canvas.toDataURL('image/png');
+      resolve(output);
+    };
+    img.onerror = () => reject(new Error('File gambar tidak dapat diproses. Pastikan format PNG, JPG, WebP, atau SVG.'));
+    img.src = rawUrl;
+  });
+}
 
 export function SettingsManager({
   settings,
   terms,
   subjects,
   users,
+  hideSubjectsSection = false,
   onSaveSettings,
   onSaveTerm,
   onSaveSubject,
@@ -51,6 +109,9 @@ export function SettingsManager({
 }: Props) {
   const [orgForm, setOrgForm] = useState<InstitutionSettings>(settings);
   const [savingOrg, setSavingOrg] = useState(false);
+  const [logoError, setLogoError] = useState('');
+  const [logoPreviewBroken, setLogoPreviewBroken] = useState(false);
+  const logoFileInputRef = useRef<HTMLInputElement>(null);
 
   const initialThresholds = getPredicateThresholds(settings);
   const [predMinA, setPredMinA] = useState(String(initialThresholds.minA));
@@ -93,6 +154,8 @@ export function SettingsManager({
 
   useEffect(() => {
     setOrgForm(settings);
+    setLogoError('');
+    setLogoPreviewBroken(false);
     const next = getPredicateThresholds(settings);
     setPredMinA(String(next.minA));
     setPredMinB(String(next.minB));
@@ -112,19 +175,55 @@ export function SettingsManager({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [resetUser, addSubjectOpen, addUserOpen]);
 
+  async function handleLogoFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setLogoError('');
+
+    if (!file.type.startsWith('image/')) {
+      setLogoError('Pilih file gambar (PNG, JPG, WebP, atau SVG).');
+      return;
+    }
+    if (file.size > MAX_LOGO_FILE_BYTES) {
+      setLogoError('Ukuran file maksimal 2 MB.');
+      return;
+    }
+
+    try {
+      const dataUrl = await compressLogoFile(file);
+      setLogoPreviewBroken(false);
+      setOrgForm((prev) => ({ ...prev, logoUrl: dataUrl }));
+    } catch (err) {
+      setLogoError(err instanceof Error ? err.message : 'Gagal memproses file logo.');
+    }
+  }
+
   async function handleSaveOrg(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setLogoError('');
+    const cleanLogo = orgForm.logoUrl.trim();
+    if (!isValidLogoSource(cleanLogo)) {
+      setLogoError(
+        'Alamat logo tidak valid. Kosongkan jika tanpa logo, unggah gambar, atau gunakan URL https:// atau path diawali /.',
+      );
+      return;
+    }
+
     setSavingOrg(true);
     try {
       await onSaveSettings(
         {
           ...orgForm,
+          logoUrl: cleanLogo,
           predicateMinA: settings.predicateMinA,
           predicateMinB: settings.predicateMinB,
           predicateMinC: settings.predicateMinC,
         },
         'Pengaturan kop dan kepala lembaga tersimpan.',
       );
+    } catch (err) {
+      setLogoError(err instanceof Error ? err.message : 'Gagal menyimpan pengaturan kop.');
     } finally {
       setSavingOrg(false);
     }
@@ -315,10 +414,13 @@ export function SettingsManager({
     <div className="mgr-grid rapot-no-print">
       <div className="mgr-header">
         <div className="wb-heading">
-          <h1>Pengaturan kop, semester, dan mapel</h1>
+          <h1 className="er-title-with-icon">
+            <School size={24} aria-hidden="true" />
+            <span>Data &amp; pengaturan lembaga</span>
+          </h1>
           <p>
-            Perubahan kop lembaga dan nama kepala langsung tampil pada pratinjau dan cetakan rapot
-            A4.
+            Identitas kop lembaga, tahun ajaran, batas nilai predikat (A, B, C, D), dan akun guru
+            kelas.
           </p>
         </div>
       </div>
@@ -344,33 +446,113 @@ export function SettingsManager({
             />
           </div>
 
-          <div className="field-row">
-            <div className="field">
-              <label htmlFor="org-city">Kota / kabupaten cetak</label>
-              <input
-                id="org-city"
-                type="text"
-                className="input"
-                value={orgForm.city}
-                onChange={(e) => setOrgForm({ ...orgForm, city: e.target.value })}
-              />
+          <div className="field">
+            <label htmlFor="org-city">Kota / kabupaten cetak</label>
+            <input
+              id="org-city"
+              type="text"
+              className="input"
+              value={orgForm.city}
+              onChange={(e) => setOrgForm({ ...orgForm, city: e.target.value })}
+            />
+          </div>
+
+          <div className="field">
+            <label htmlFor="org-logo">Logo kop (opsional, boleh kosong)</label>
+            <div className="er-logo-picker">
+              <div className="er-logo-preview" aria-label="Pratinjau logo kop">
+                {orgForm.logoUrl.trim() && !logoPreviewBroken ? (
+                  <img
+                    src={orgForm.logoUrl.trim()}
+                    alt={`Pratinjau logo ${orgForm.name || 'lembaga'}`}
+                    onError={() => setLogoPreviewBroken(true)}
+                  />
+                ) : (
+                  <span className="er-logo-empty">
+                    <ImageOff size={20} aria-hidden="true" />
+                    <span>{logoPreviewBroken ? 'Gagal muat' : 'Tanpa logo'}</span>
+                  </span>
+                )}
+              </div>
+
+              <div className="er-logo-controls">
+                <input
+                  id="org-logo"
+                  type="text"
+                  className="input"
+                  placeholder="Kosongkan jika tanpa logo, atau tempel URL / path gambar"
+                  value={orgForm.logoUrl.startsWith('data:image/') ? '' : orgForm.logoUrl}
+                  onChange={(e) => {
+                    setLogoError('');
+                    setLogoPreviewBroken(false);
+                    setOrgForm({ ...orgForm, logoUrl: e.target.value });
+                  }}
+                />
+                {orgForm.logoUrl.startsWith('data:image/') && (
+                  <span className="field-hint">
+                    Menggunakan file logo yang diunggah dari perangkat. Klik Simpan pengaturan kop
+                    untuk menerapkan.
+                  </span>
+                )}
+
+                <input
+                  ref={logoFileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  className="sr-only"
+                  aria-label="Unggah file gambar logo kop"
+                  onChange={handleLogoFileChange}
+                />
+
+                <div className="er-logo-actions">
+                  <button
+                    type="button"
+                    className="btn btn-quiet rapot-btn-sm"
+                    onClick={() => logoFileInputRef.current?.click()}
+                  >
+                    <Upload size={15} aria-hidden="true" />
+                    <span>Unggah gambar</span>
+                  </button>
+                  {orgForm.logoUrl.trim() !== '' && (
+                    <button
+                      type="button"
+                      className="btn rapot-btn-danger rapot-btn-sm"
+                      onClick={() => {
+                        setLogoError('');
+                        setLogoPreviewBroken(false);
+                        setOrgForm({ ...orgForm, logoUrl: '' });
+                      }}
+                    >
+                      <Trash2 size={15} aria-hidden="true" />
+                      <span>Hapus logo</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="tpl-token-bar" aria-label="Pilihan cepat logo bawaan">
+                  {LOGO_PRESETS.map((preset) => (
+                    <button
+                      key={preset.url}
+                      type="button"
+                      className="tpl-token-btn"
+                      onClick={() => {
+                        setLogoError('');
+                        setLogoPreviewBroken(false);
+                        setOrgForm({ ...orgForm, logoUrl: preset.url });
+                      }}
+                    >
+                      Pakai {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            <div className="field">
-              <label htmlFor="org-logo">Logo kop</label>
-              <select
-                id="org-logo"
-                className="input"
-                value={orgForm.logoUrl}
-                onChange={(e) => setOrgForm({ ...orgForm, logoUrl: e.target.value })}
-              >
-                {LOGO_PRESETS.map((preset) => (
-                  <option key={preset.url} value={preset.url}>
-                    {preset.label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {logoError && (
+              <div className="form-status" data-tone="error" role="alert">
+                {logoError}
+              </div>
+            )}
           </div>
 
           <div className="field">
@@ -688,6 +870,7 @@ export function SettingsManager({
       </form>
 
       {/* Baris 4: Full-width Master Muatan Pelajaran */}
+      {!hideSubjectsSection && (
       <section className="wb-panel" aria-labelledby="mapel-heading">
         <div className="wb-section-head">
           <div>
@@ -812,6 +995,7 @@ export function SettingsManager({
           </table>
         </div>
       </section>
+      )}
 
       {/* Modal Tambah Muatan Pelajaran */}
       {addSubjectOpen && (

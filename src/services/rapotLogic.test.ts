@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  applyFairScoreCurve,
   buildDefaultTeacherNote,
   buildSocialDescription,
   buildSpiritualDescription,
@@ -17,6 +18,7 @@ import {
   validatePredicateThresholds,
 } from './rapotLogic';
 import {
+  buildLegerXlsxBuffer,
   buildStudentsCsvTemplate,
   buildStudentsXlsxBuffer,
   parseStudentsWorkbookBuffer,
@@ -225,5 +227,30 @@ describe('rapotLogic', () => {
       minB: 80,
       minC: 70,
     });
+  });
+
+  test('applyFairScoreCurve scales scores proportionally and buildLegerXlsxBuffer exports valid xlsx', async () => {
+    expect(applyFairScoreCurve([60, 80, 100, null], 75, 95)).toEqual([75, 85, 95, null]);
+    expect(applyFairScoreCurve([80, 80], 75, 95)).toEqual([95, 95]);
+
+    const legerBuf = await buildLegerXlsxBuffer({
+      institutionName: "RUMAH QUR'AN HIC",
+      termLabel: 'Semester 2 (2025/2026)',
+      classLabel: 'Ibnu Sina',
+      subjectNames: ["Tahfidz Al-Qur'an", "Tahsin Al-Qur'an"],
+      rows: [
+        {
+          rank: 1,
+          nis: '25260001',
+          fullName: 'Rasya Hafidz Aurino',
+          className: 'Ibnu Sina',
+          subjectScores: [90, 86],
+          total: 176,
+          formattedAverage: '88,0',
+          statusLabel: 'Siap cetak',
+        },
+      ],
+    });
+    expect(legerBuf.byteLength).toBeGreaterThan(1000);
   });
 });

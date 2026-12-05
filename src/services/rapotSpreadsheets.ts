@@ -132,3 +132,69 @@ export function triggerFileDownload(blob: Blob, filename: string): void {
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+export interface LegerRowExport {
+  rank: number;
+  nis: string;
+  fullName: string;
+  className: string;
+  subjectScores: (number | null)[];
+  total: number;
+  formattedAverage: string;
+  statusLabel: string;
+}
+
+export async function buildLegerXlsxBuffer(params: {
+  institutionName: string;
+  termLabel: string;
+  classLabel: string;
+  subjectNames: string[];
+  rows: LegerRowExport[];
+}): Promise<ArrayBuffer> {
+  const XLSX = await import('xlsx');
+  const wb = XLSX.utils.book_new();
+  const header = [
+    'No',
+    'Nomor Induk',
+    'Nama Santri',
+    'Kelas',
+    ...params.subjectNames,
+    'Jumlah',
+    'Rata-rata',
+    'Peringkat',
+    'Status',
+  ];
+
+  const aoa: (string | number)[][] = [
+    [`LEGER NILAI RAPOT - ${params.institutionName}`],
+    [`${params.termLabel} | Kelas: ${params.classLabel}`],
+    [],
+    header,
+    ...params.rows.map((row, index) => [
+      index + 1,
+      row.nis,
+      row.fullName,
+      row.className,
+      ...row.subjectScores.map((s) => (s === null ? '-' : s)),
+      row.total,
+      row.formattedAverage,
+      row.rank > 0 ? row.rank : '-',
+      row.statusLabel,
+    ]),
+  ];
+
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = [
+    { wch: 5 },
+    { wch: 14 },
+    { wch: 28 },
+    { wch: 16 },
+    ...params.subjectNames.map(() => ({ wch: 14 })),
+    { wch: 10 },
+    { wch: 10 },
+    { wch: 10 },
+    { wch: 14 },
+  ];
+  XLSX.utils.book_append_sheet(wb, ws, 'Leger Nilai');
+  return XLSX.write(wb, { type: 'array', bookType: 'xlsx' }) as ArrayBuffer;
+}

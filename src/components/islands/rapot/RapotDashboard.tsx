@@ -1,4 +1,14 @@
 import { useMemo } from 'react';
+import {
+  BookOpen,
+  Calendar,
+  ClipboardEdit,
+  Layers,
+  Printer,
+  School,
+  Users,
+  Zap,
+} from 'lucide-react';
 import type {
   AcademicTerm,
   ClassRoom,
@@ -20,24 +30,27 @@ interface Props {
   students: StudentRecord[];
   subjects: SubjectMaster[];
   reports: ReportCardData[];
-  onOpenWorkbench: (opts?: { studentId?: string; classId?: string }) => void;
+  onOpenScores: (opts?: { studentId?: string; classId?: string; mode?: 'matrix' | 'student' }) => void;
   onOpenStudents: () => void;
-  onOpenSettings: () => void;
+  onOpenInstitution: () => void;
+  onOpenSubjects: () => void;
+  onOpenPrintCenter: () => void;
   onOpenBatchPrint: (preset?: BatchPrintPreset) => void;
 }
 
 export function RapotDashboard({
   user,
-  settings,
   term,
   users,
   classes,
   students,
   subjects,
   reports,
-  onOpenWorkbench,
+  onOpenScores,
   onOpenStudents,
-  onOpenSettings,
+  onOpenInstitution,
+  onOpenSubjects,
+  onOpenPrintCenter,
   onOpenBatchPrint,
 }: Props) {
   const userMap = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
@@ -49,7 +62,10 @@ export function RapotDashboard({
     return user.role === 'admin' ? source : source.filter((c) => c.teacherId === user.id);
   }, [classes, term.id, user]);
 
-  const visibleClassIds = useMemo(() => new Set(visibleClasses.map((c) => c.id)), [visibleClasses]);
+  const visibleClassIds = useMemo(
+    () => new Set(visibleClasses.map((c) => c.id)),
+    [visibleClasses],
+  );
 
   const accessibleStudents = useMemo(() => {
     return students
@@ -95,6 +111,18 @@ export function RapotDashboard({
     [ungradedStudents, draftStudents],
   );
 
+  const completionPercent = useMemo(() => {
+    const totalTarget = accessibleStudents.length * subjects.length;
+    if (totalTarget <= 0) return 0;
+    let filled = 0;
+    for (const s of accessibleStudents) {
+      const rep = reportByStudent.get(s.id);
+      if (!rep) continue;
+      filled += rep.scores.filter((item) => item.score !== null).length;
+    }
+    return Math.min(100, Math.round((filled / totalTarget) * 100));
+  }, [accessibleStudents, reportByStudent, subjects.length]);
+
   const classProgress = useMemo(() => {
     return visibleClasses.map((cls) => {
       const list = accessibleStudents.filter((s) => s.classId === cls.id);
@@ -119,10 +147,11 @@ export function RapotDashboard({
   }, [accessibleStudents, reportByStudent, userMap, visibleClasses]);
 
   return (
-    <div className="dash-stack rapot-no-print">
-      <div className="wb-toolbar">
+    <div className="er-stack rapot-no-print">
+      {/* Header Dashboard ala E-Rapor HTML */}
+      <div className="er-page-head">
         <div className="wb-heading">
-          <h1>Dashboard rapot</h1>
+          <h1>Dashboard akademik</h1>
           <p>
             Semester {term.semester}, Tahun Ajaran {term.academicYear}. Tanggal cetak rapot:{' '}
             {term.reportDate}.
@@ -130,68 +159,155 @@ export function RapotDashboard({
         </div>
 
         <div className="wb-toolbar-actions">
-          {accessibleStudents.length > 0 && (
-            <button
-              type="button"
-              className="btn btn-quiet rapot-btn-sm"
-              onClick={() => onOpenBatchPrint()}
-            >
-              Pilih &amp; cetak rapot
-            </button>
-          )}
+          <button
+            type="button"
+            className="btn btn-quiet rapot-btn-sm"
+            onClick={() => onOpenScores({ mode: 'matrix' })}
+          >
+            <ClipboardEdit size={16} aria-hidden="true" />
+            <span>Input nilai rapot</span>
+          </button>
           <button
             type="button"
             className="btn btn-solid rapot-btn-sm"
-            onClick={() => onOpenWorkbench()}
+            onClick={onOpenPrintCenter}
           >
-            Buka penilaian rapot
+            <Printer size={16} aria-hidden="true" />
+            <span>Cetak rapot</span>
           </button>
         </div>
       </div>
 
-      {/* Ringkasan progres riil semester aktif */}
-      <section className="dash-strip" aria-label="Ringkasan progres rapot semester aktif">
-        <div className="dash-metric">
-          <span className="dash-metric-label">Santri aktif</span>
-          <strong className="dash-metric-value num">{accessibleStudents.length}</strong>
-          <span className="dash-metric-note">Terdaftar pada akses akun ini</span>
+      {/* 2 Kartu Hero Utama berdampingan (50/50) */}
+      <section className="er-hero-grid" aria-label="Ringkasan capaian rapot semester aktif">
+        <div className="er-hero-stat">
+          <div className="er-total-ring">
+            <strong className="num">{accessibleStudents.length}</strong>
+            <span>Total santri</span>
+          </div>
+
+          <dl className="er-hero-rows">
+            <div className="er-hero-row">
+              <dt>
+                <BookOpen size={16} aria-hidden="true" />
+                <span>Muatan pelajaran</span>
+              </dt>
+              <dd className="num">{subjects.length}</dd>
+            </div>
+            <div className="er-hero-row">
+              <dt>
+                <Layers size={16} aria-hidden="true" />
+                <span>Kelas aktif</span>
+              </dt>
+              <dd className="num">{visibleClasses.length}</dd>
+            </div>
+            <div className="er-hero-row">
+              <dt>
+                <Calendar size={16} aria-hidden="true" />
+                <span>Semester aktif</span>
+              </dt>
+              <dd>
+                Sem {term.semester} ({term.academicYear})
+              </dd>
+            </div>
+          </dl>
         </div>
-        <div className="dash-metric">
-          <span className="dash-metric-label">Siap cetak</span>
-          <strong className="dash-metric-value num">{finalStudents.length}</strong>
-          <span className="dash-metric-note">
-            Dari {accessibleStudents.length} santri semester ini
-          </span>
-        </div>
-        <div className="dash-metric">
-          <span className="dash-metric-label">Belum dinilai</span>
-          <strong className="dash-metric-value num">{ungradedStudents.length}</strong>
-          <span className="dash-metric-note">
-            {draftStudents.length > 0
-              ? `${draftStudents.length} santri masih draft`
-              : 'Tidak ada rapot berstatus draft'}
-          </span>
-        </div>
-        <div className="dash-metric">
-          <span className="dash-metric-label">Kelas aktif</span>
-          <strong className="dash-metric-value num">{visibleClasses.length}</strong>
-          <span className="dash-metric-note">{subjects.length} muatan pelajaran aktif</span>
+
+        <div className="er-hero-progress">
+          <div className="er-hero-progress-head">
+            <span className="er-hero-tag">Progres pengisian nilai</span>
+            <h2>Pantau capaian penilaian santri</h2>
+            <p>
+              {finalStudents.length} siap cetak, {draftStudents.length} draft, dan{' '}
+              {ungradedStudents.length} belum dinilai pada semester ini.
+            </p>
+          </div>
+
+          <div className="er-progress-block">
+            <div className="er-progress-meta">
+              <span>Progres nilai keseluruhan</span>
+              <strong className="num">{completionPercent}%</strong>
+            </div>
+            <div
+              className="er-progress-track"
+              role="progressbar"
+              aria-valuenow={completionPercent}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label="Persentase pengisian nilai santri"
+            >
+              <div
+                className="er-progress-fill"
+                style={{ transform: `scaleX(${completionPercent / 100})` }}
+              />
+            </div>
+          </div>
         </div>
       </section>
 
+      {/* Langkah Cepat Persiapan Rapot (3 Pintasan Horizontal) */}
+      <section className="wb-panel" aria-labelledby="quick-steps-title">
+        <div className="wb-section-head">
+          <h2 id="quick-steps-title" className="er-title-with-icon">
+            <Zap size={18} aria-hidden="true" />
+            <span>Langkah cepat persiapan rapot</span>
+          </h2>
+        </div>
+
+        <div className="er-quick-grid">
+          <button
+            type="button"
+            className="er-quick-btn"
+            onClick={user.role === 'admin' ? onOpenInstitution : onOpenSubjects}
+          >
+            <span className="er-quick-icon">
+              <School size={20} aria-hidden="true" />
+            </span>
+            <span className="er-quick-text">
+              <strong>
+                {user.role === 'admin'
+                  ? 'Identitas lembaga & predikat'
+                  : 'Mata pelajaran & template'}
+              </strong>
+              <span>
+                {user.role === 'admin'
+                  ? 'Atur kop, logo, kepala & batas A-D'
+                  : 'Lihat KKM & template deskripsi {nama}'}
+              </span>
+            </span>
+          </button>
+
+          <button type="button" className="er-quick-btn" onClick={onOpenStudents}>
+            <span className="er-quick-icon er-quick-icon--accent">
+              <Users size={20} aria-hidden="true" />
+            </span>
+            <span className="er-quick-text">
+              <strong>Database santri &amp; arsip</strong>
+              <span>Impor Excel/CSV &amp; riwayat lintas semester</span>
+            </span>
+          </button>
+
+          <button type="button" className="er-quick-btn" onClick={onOpenPrintCenter}>
+            <span className="er-quick-icon er-quick-icon--success">
+              <Printer size={20} aria-hidden="true" />
+            </span>
+            <span className="er-quick-text">
+              <strong>Cetak rapot &amp; leger kelas</strong>
+              <span>Pilih santri batch atau cetak leger A4</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
+      {/* Antrean Penilaian & Progres per Kelas */}
       <div className="dash-columns">
-        {/* Antrean kerja santri yang belum siap cetak */}
         <section className="wb-panel" aria-labelledby="dash-queue-title">
           <div className="wb-section-head">
             <div>
               <h2 id="dash-queue-title">Antrean penilaian santri</h2>
               <p>Santri yang belum dinilai atau masih berstatus draft pada semester ini.</p>
             </div>
-            <button
-              type="button"
-              className="wb-inline-btn"
-              onClick={onOpenStudents}
-            >
+            <button type="button" className="wb-inline-btn" onClick={onOpenStudents}>
               Kelola santri
             </button>
           </div>
@@ -199,7 +315,7 @@ export function RapotDashboard({
           {accessibleStudents.length === 0 ? (
             <div className="state-box">
               <h3>Belum ada data santri</h3>
-              <p>Tambahkan data santri terlebih dahulu atau impor dari CSV / Excel.</p>
+              <p>Tambahkan santri terlebih dahulu atau impor dari template Excel / CSV.</p>
               <button
                 type="button"
                 className="btn rapot-btn-primary rapot-btn-sm"
@@ -237,7 +353,7 @@ export function RapotDashboard({
                   </tr>
                 </thead>
                 <tbody>
-                  {pendingStudents.slice(0, 10).map((student) => {
+                  {pendingStudents.slice(0, 8).map((student) => {
                     const rep = reportByStudent.get(student.id);
                     const st = getReportDisplayStatus(rep);
                     const filled = rep
@@ -263,7 +379,9 @@ export function RapotDashboard({
                           <button
                             type="button"
                             className="btn rapot-btn-primary rapot-btn-sm"
-                            onClick={() => onOpenWorkbench({ studentId: student.id })}
+                            onClick={() =>
+                              onOpenScores({ studentId: student.id, mode: 'student' })
+                            }
                           >
                             {st === 'ungraded' ? 'Isi nilai' : 'Lanjutkan'}
                           </button>
@@ -277,77 +395,39 @@ export function RapotDashboard({
           )}
         </section>
 
-        {/* Kolom kanan: Progres kelas + Identitas kop aktif */}
-        <div className="mgr-grid">
-          <section className="wb-panel" aria-labelledby="dash-classes-title">
-            <div className="wb-section-head">
-              <div>
-                <h2 id="dash-classes-title">Progres per kelas</h2>
-                <p>Pilih kelas untuk langsung menyaring daftar penilaian.</p>
-              </div>
+        <section className="wb-panel" aria-labelledby="dash-classes-title">
+          <div className="wb-section-head">
+            <div>
+              <h2 id="dash-classes-title">Progres per kelas</h2>
+              <p>Klik Buka untuk langsung mengisi nilai kelas tersebut.</p>
             </div>
+          </div>
 
-            {classProgress.length === 0 ? (
-              <p className="field-hint">Belum ada kelas terdaftar untuk semester ini.</p>
-            ) : (
-              <ul className="dash-class-list">
-                {classProgress.map(({ cls, teacherName, total, ready, draft, ungraded }) => (
-                  <li key={cls.id} className="dash-class-item">
-                    <div className="dash-class-info">
-                      <strong>Kelas {cls.name}</strong>
-                      <span>{teacherName}</span>
-                      <span className="num">
-                        {total} santri ({ready} siap cetak, {draft} draft, {ungraded} belum dinilai)
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn btn-quiet rapot-btn-sm"
-                      onClick={() => onOpenWorkbench({ classId: cls.id })}
-                    >
-                      Buka
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="wb-panel" aria-labelledby="dash-kop-title">
-            <div className="wb-section-head">
-              <div>
-                <h2 id="dash-kop-title">Identitas cetak aktif</h2>
-                <p>Data yang akan tampil pada kop dan blok tanda tangan A4.</p>
-              </div>
-              {user.role === 'admin' && (
-                <button
-                  type="button"
-                  className="wb-inline-btn"
-                  onClick={onOpenSettings}
-                >
-                  Ubah kop
-                </button>
-              )}
-            </div>
-
-            <dl className="summary">
-              <div className="summary-row">
-                <dt>Lembaga</dt>
-                <dd>{settings.name}</dd>
-              </div>
-              <div className="summary-row">
-                <dt>Kepala</dt>
-                <dd>{settings.headName}</dd>
-              </div>
-              <div className="summary-row">
-                <dt>Kota &amp; tanggal</dt>
-                <dd>
-                  {settings.city}, {term.reportDate}
-                </dd>
-              </div>
-            </dl>
-          </section>
-        </div>
+          {classProgress.length === 0 ? (
+            <p className="field-hint">Belum ada kelas terdaftar untuk semester ini.</p>
+          ) : (
+            <ul className="dash-class-list">
+              {classProgress.map(({ cls, teacherName, total, ready, draft, ungraded }) => (
+                <li key={cls.id} className="dash-class-item">
+                  <div className="dash-class-info">
+                    <strong>Kelas {cls.name}</strong>
+                    <span>{teacherName}</span>
+                    <span className="num">
+                      {total} santri ({ready} siap cetak, {draft} draft, {ungraded} belum dinilai)
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-quiet rapot-btn-sm"
+                    onClick={() => onOpenScores({ classId: cls.id, mode: 'matrix' })}
+                  >
+                    Buka
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
     </div>
   );
