@@ -16,6 +16,7 @@ import {
   School,
   Search,
   UserCircle2,
+  UserCog,
   Users,
   X,
 } from 'lucide-react';
@@ -56,6 +57,7 @@ import { NotesAttendanceView } from './NotesAttendanceView';
 import { BackupExportView } from './BackupExportView';
 import { PrintCenterView } from './PrintCenterView';
 import { ProfileView } from './ProfileView';
+import { TeachersManager } from './TeachersManager';
 import { RapotPrintSheet, type PrintableReportEntry } from './RapotPrintSheet';
 import { LegerPrintSheet, type LegerPrintJob } from './LegerPrintSheet';
 import { PrintBatchModal, type BatchPrintPreset } from './PrintBatchModal';
@@ -63,6 +65,7 @@ import { PrintBatchModal, type BatchPrintPreset } from './PrintBatchModal';
 type AppTab =
   | 'dashboard'
   | 'institution'
+  | 'teachers'
   | 'students'
   | 'subjects'
   | 'scores'
@@ -462,7 +465,10 @@ export function RapotApp() {
   const primaryMenu: { id: AppTab; label: string; icon: typeof LayoutDashboard }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     ...(data.user.role === 'admin'
-      ? [{ id: 'institution' as const, label: 'Data lembaga', icon: School }]
+      ? [
+          { id: 'institution' as const, label: 'Data lembaga', icon: School },
+          { id: 'teachers' as const, label: 'Data guru', icon: UserCog },
+        ]
       : []),
     { id: 'students', label: 'Kelas & santri', icon: Users },
     { id: 'subjects', label: 'Mata pelajaran', icon: BookOpen },
@@ -748,10 +754,20 @@ export function RapotApp() {
                 classes={data.classes}
                 currentUserId={data.user.id}
                 hideSubjectsSection={true}
+                hideUsersSection={true}
                 onSaveSettings={handleSaveSettings}
                 onSaveTerm={handleSaveTerm}
                 onSaveSubject={handleSaveSubject}
                 onDeleteSubject={handleDeleteSubject}
+                onSaveUser={handleSaveUser}
+              />
+            )}
+
+            {tab === 'teachers' && data.user.role === 'admin' && (
+              <TeachersManager
+                users={data.users}
+                classes={data.classes}
+                currentUserId={data.user.id}
                 onSaveUser={handleSaveUser}
               />
             )}

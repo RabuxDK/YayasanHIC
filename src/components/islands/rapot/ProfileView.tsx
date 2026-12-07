@@ -181,7 +181,7 @@ export function ProfileView({
           </div>
 
           <p className="field-hint">
-            Username dan peran dikelola oleh Kepala Lembaga di menu Data lembaga.
+            Username dan peran dikelola oleh Kepala Lembaga di menu Data guru.
           </p>
 
           <div className="field">

@@ -24,6 +24,7 @@ interface Props {
   classes?: ClassRoom[];
   currentUserId?: string;
   hideSubjectsSection?: boolean;
+  hideUsersSection?: boolean;
   onSaveSettings: (next: InstitutionSettings, toastMessage?: string) => Promise<void>;
   onSaveTerm: (payload: Omit<AcademicTerm, 'id'> & { id?: string }) => Promise<void>;
   onSaveSubject: (payload: Omit<SubjectMaster, 'id'> & { id?: string }) => Promise<void>;
@@ -106,6 +107,7 @@ export function SettingsManager({
   classes = [],
   currentUserId = '',
   hideSubjectsSection = false,
+  hideUsersSection = false,
   onSaveSettings,
   onSaveTerm,
   onSaveSubject,
@@ -484,8 +486,9 @@ export function SettingsManager({
             <span>Data &amp; pengaturan lembaga</span>
           </h1>
           <p>
-            Identitas kop lembaga, tahun ajaran, batas nilai predikat (A, B, C, D), dan akun guru
-            kelas.
+            {hideUsersSection
+              ? 'Identitas kop lembaga, logo rapot, tahun ajaran, dan batas nilai predikat (A, B, C, D).'
+              : 'Identitas kop lembaga, tahun ajaran, batas nilai predikat (A, B, C, D), dan akun guru kelas.'}
           </p>
         </div>
       </div>
@@ -758,6 +761,7 @@ export function SettingsManager({
       </div>
 
       {/* Baris 2: Full-width Akun Guru & Admin */}
+      {!hideUsersSection && (
       <section className="wb-panel" aria-labelledby="users-heading">
         <div className="wb-section-head">
           <div>
@@ -853,8 +857,8 @@ export function SettingsManager({
           </table>
         </div>
       </section>
+      )}
 
-      {/* Baris 3: Full-width Master Muatan Pelajaran */}
       {/* Baris 3: Full-width Batas Nilai Predikat */}
       <form
         className="wb-panel"
