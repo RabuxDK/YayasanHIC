@@ -652,14 +652,36 @@
   gap: var(--space-sm);
 }
 
-.er-topbar-user-meta {
+.er-topbar-user-meta,
+.er-user-profile-btn {
   display: grid;
   text-align: right;
   line-height: 1.25;
   font-size: var(--text-xs);
 }
 
-.er-topbar-user-meta strong {
+.er-user-profile-btn {
+  min-height: 44px;
+  padding: var(--space-2xs) var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-input);
+  background: transparent;
+  align-content: center;
+  cursor: pointer;
+  transition: background-color var(--dur-short) var(--ease-out);
+}
+
+.er-user-profile-btn:hover {
+  background: var(--color-paper-2);
+}
+
+.er-user-profile-btn:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.er-topbar-user-meta strong,
+.er-user-profile-btn strong {
   color: var(--color-ink);
   max-width: 180px;
   overflow: hidden;
@@ -667,7 +689,8 @@
   white-space: nowrap;
 }
 
-.er-topbar-user-meta span {
+.er-topbar-user-meta span,
+.er-user-profile-btn span {
   color: var(--color-muted);
 }
 
@@ -2529,7 +2552,8 @@
     max-width: none;
   }
   .er-topbar-divider,
-  .er-topbar-user-meta {
+  .er-topbar-user-meta,
+  .er-user-profile-btn {
     display: none;
   }
   .er-hero-grid,
@@ -2697,6 +2721,7 @@
   .password-toggle,
   .er-quick-btn,
   .er-print-card,
+  .er-user-profile-btn,
   .er-progress-fill {
     transition-duration: 0.01ms !important;
   }

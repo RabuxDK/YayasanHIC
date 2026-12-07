@@ -151,6 +151,39 @@ export function createRapotApp(options: CreateRapotAppOptions) {
       return { user };
     })
 
+    .patch(
+      '/auth/profile',
+      ({ body, request, set }) => {
+        const user = requireUser(request, set);
+        if (!user) return { message: 'Sesi masuk tidak ditemukan.' };
+
+        const cleanName = body.fullName.trim();
+        if (cleanName.length < 2) {
+          set.status = 400;
+          return { message: 'Nama lengkap minimal 2 karakter.' };
+        }
+
+        const current = db.select().from(users).where(eq(users.id, user.id)).get();
+        if (!current) {
+          set.status = 404;
+          return { message: 'Akun pengguna tidak ditemukan.' };
+        }
+
+        db.update(users)
+          .set({ fullName: cleanName })
+          .where(eq(users.id, user.id))
+          .run();
+
+        const updated = db.select().from(users).where(eq(users.id, user.id)).get()!;
+        return { user: toSafeUser(updated) };
+      },
+      {
+        body: t.Object({
+          fullName: t.String({ minLength: 2 }),
+        }),
+      },
+    )
+
     .post(
       '/auth/change-password',
       async ({ body, request, set }) => {
@@ -1075,6 +1108,14 @@ export function createRapotApp(options: CreateRapotAppOptions) {
         if (!current) {
           set.status = 404;
           return { message: 'Akun pengguna tidak ditemukan.' };
+        }
+        if (params.id === admin.id && body.isActive === false) {
+          set.status = 400;
+          return { message: 'Anda tidak dapat menonaktifkan akun Anda sendiri.' };
+        }
+        if (params.id === admin.id && body.role && body.role !== 'admin') {
+          set.status = 400;
+          return { message: 'Anda tidak dapat menurunkan peran admin pada akun Anda sendiri.' };
         }
         const nextUsername = (body.username ?? current.username).trim().toLowerCase();
         const dup = db.select().from(users).where(eq(users.username, nextUsername)).get();

@@ -15,6 +15,7 @@ import {
   RefreshCw,
   School,
   Search,
+  UserCircle2,
   Users,
   X,
 } from 'lucide-react';
@@ -41,6 +42,7 @@ import {
   saveSubjectMaster,
   saveTemplates,
   saveUserAccount,
+  updateOwnProfile,
   upsertClassRoom,
   upsertStudent,
 } from '../../../services/rapotApi';
@@ -53,6 +55,7 @@ import { AttitudeQuranView } from './AttitudeQuranView';
 import { NotesAttendanceView } from './NotesAttendanceView';
 import { BackupExportView } from './BackupExportView';
 import { PrintCenterView } from './PrintCenterView';
+import { ProfileView } from './ProfileView';
 import { RapotPrintSheet, type PrintableReportEntry } from './RapotPrintSheet';
 import { LegerPrintSheet, type LegerPrintJob } from './LegerPrintSheet';
 import { PrintBatchModal, type BatchPrintPreset } from './PrintBatchModal';
@@ -66,6 +69,7 @@ type AppTab =
   | 'attitude'
   | 'notes'
   | 'backup'
+  | 'profile'
   | 'print';
 
 type ActivePrintJob =
@@ -394,8 +398,27 @@ export function RapotApp() {
     isActive: boolean;
   }) {
     const users = await saveUserAccount(payload);
-    setData((prev) => (prev ? { ...prev, users } : prev));
-    showToast('ok', 'Akun pengguna tersimpan.');
+    setData((prev) => {
+      if (!prev) return prev;
+      const updatedSelf = users.find((u) => u.id === prev.user.id);
+      return { ...prev, users, user: updatedSelf ?? prev.user };
+    });
+    showToast('ok', payload.id ? 'Data akun berhasil diperbarui.' : 'Akun baru berhasil dibuat.');
+  }
+
+  async function handleUpdateOwnProfile(fullName: string) {
+    const updatedUser = await updateOwnProfile(fullName);
+    setData((prev) => {
+      if (!prev) return prev;
+      const nextUsers = prev.users.map((u) => (u.id === updatedUser.id ? updatedUser : u));
+      return { ...prev, user: updatedUser, users: nextUsers };
+    });
+    showToast('ok', 'Profil akun berhasil diperbarui.');
+  }
+
+  async function handleProfileChangePassword(currentPassword: string, newPassword: string) {
+    await changeOwnPassword(currentPassword, newPassword);
+    showToast('ok', 'Kata sandi akun Anda berhasil diperbarui.');
   }
 
   if (loading) {
@@ -447,6 +470,7 @@ export function RapotApp() {
     { id: 'attitude', label: "Sikap & Al-Qur'an", icon: Award },
     { id: 'notes', label: 'Catatan & kehadiran', icon: Layers },
     { id: 'backup', label: 'Backup & data', icon: Archive },
+    { id: 'profile', label: 'Profil saya', icon: UserCircle2 },
   ];
 
   const hasSearchResults =
@@ -656,10 +680,15 @@ export function RapotApp() {
               <span className="er-topbar-divider" aria-hidden="true" />
 
               <div className="er-topbar-user">
-                <div className="er-topbar-user-meta">
+                <button
+                  type="button"
+                  className="er-user-profile-btn"
+                  aria-label="Buka profil akun dan ubah kata sandi"
+                  onClick={() => selectTab('profile')}
+                >
                   <strong>{data.user.fullName}</strong>
                   <span>{data.user.role === 'admin' ? 'Admin lembaga' : 'Guru kelas'}</span>
-                </div>
+                </button>
                 <div className="rapot-foot-actions">
                   <button
                     type="button"
@@ -716,6 +745,8 @@ export function RapotApp() {
                 terms={data.terms}
                 subjects={data.subjects}
                 users={data.users}
+                classes={data.classes}
+                currentUserId={data.user.id}
                 hideSubjectsSection={true}
                 onSaveSettings={handleSaveSettings}
                 onSaveTerm={handleSaveTerm}
@@ -828,6 +859,17 @@ export function RapotApp() {
                 students={data.students}
                 subjects={data.subjects}
                 reports={data.reports}
+              />
+            )}
+
+            {tab === 'profile' && (
+              <ProfileView
+                user={data.user}
+                terms={data.terms}
+                classes={data.classes}
+                students={data.students}
+                onUpdateProfile={handleUpdateOwnProfile}
+                onChangePassword={handleProfileChangePassword}
               />
             )}
 

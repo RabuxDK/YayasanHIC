@@ -432,4 +432,66 @@ describe('HIC Rapot API (/api/rapot)', () => {
       sqlite.close();
     }
   });
+
+  test('guru can update own profile and admin can edit guru account while self-lockout is prevented', async () => {
+    const { app, sqlite, loginAs } = await setupTestApp();
+    try {
+      // Guru ubah nama profil sendiri via PATCH /auth/profile
+      const guru = await loginAs('nurhidayah', 'hic2026');
+      const profileRes = await app.handle(
+        new Request('http://localhost/api/rapot/auth/profile', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: guru.cookie },
+          body: JSON.stringify({ fullName: 'Ustadzah Nur Hidayah, S.Pd.I.' }),
+        }),
+      );
+      expect(profileRes.status).toBe(200);
+      const profileBody = (await profileRes.json()) as { user: { fullName: string } };
+      expect(profileBody.user.fullName).toBe('Ustadzah Nur Hidayah, S.Pd.I.');
+
+      // Kepala/Admin edit akun guru (nama, username, status nonaktif lalu aktif kembali)
+      const admin = await loginAs('kepala', 'hic2026');
+      const editGuruRes = await app.handle(
+        new Request('http://localhost/api/rapot/users/usr-guru-1', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: admin.cookie },
+          body: JSON.stringify({
+            username: 'ustadzah.nur',
+            fullName: 'Ustadzah Nur Hidayah, M.Pd.',
+            role: 'guru',
+            isActive: true,
+          }),
+        }),
+      );
+      expect(editGuruRes.status).toBe(200);
+      const editedGuru = (await editGuruRes.json()) as { username: string; fullName: string };
+      expect(editedGuru.username).toBe('ustadzah.nur');
+      expect(editedGuru.fullName).toBe('Ustadzah Nur Hidayah, M.Pd.');
+
+      // Login dengan username baru guru berhasil
+      const loginNewUsername = await loginAs('ustadzah.nur', 'hic2026');
+      expect(loginNewUsername.res.status).toBe(200);
+
+      // Admin tidak boleh menonaktifkan atau menurunkan peran akunnya sendiri
+      const selfDeactivate = await app.handle(
+        new Request('http://localhost/api/rapot/users/usr-admin-1', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: admin.cookie },
+          body: JSON.stringify({ isActive: false }),
+        }),
+      );
+      expect(selfDeactivate.status).toBe(400);
+
+      const selfDemote = await app.handle(
+        new Request('http://localhost/api/rapot/users/usr-admin-1', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: admin.cookie },
+          body: JSON.stringify({ role: 'guru' }),
+        }),
+      );
+      expect(selfDemote.status).toBe(400);
+    } finally {
+      sqlite.close();
+    }
+  }, 15000);
 });

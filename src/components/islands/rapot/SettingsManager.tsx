@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
-import { ImageOff, School, Trash2, Upload } from 'lucide-react';
+import { ImageOff, KeyRound, PencilLine, School, Trash2, Upload } from 'lucide-react';
 import type {
   AcademicTerm,
+  ClassRoom,
   InstitutionSettings,
   RapotUser,
   SubjectMaster,
@@ -20,6 +21,8 @@ interface Props {
   terms: AcademicTerm[];
   subjects: SubjectMaster[];
   users: RapotUser[];
+  classes?: ClassRoom[];
+  currentUserId?: string;
   hideSubjectsSection?: boolean;
   onSaveSettings: (next: InstitutionSettings, toastMessage?: string) => Promise<void>;
   onSaveTerm: (payload: Omit<AcademicTerm, 'id'> & { id?: string }) => Promise<void>;
@@ -100,6 +103,8 @@ export function SettingsManager({
   terms,
   subjects,
   users,
+  classes = [],
+  currentUserId = '',
   hideSubjectsSection = false,
   onSaveSettings,
   onSaveTerm,
@@ -138,6 +143,15 @@ export function SettingsManager({
   const [resetError, setResetError] = useState('');
   const [resetSaving, setResetSaving] = useState(false);
 
+  const [editUser, setEditUser] = useState<RapotUser | null>(null);
+  const [editUsername, setEditUsername] = useState('');
+  const [editFullName, setEditFullName] = useState('');
+  const [editRole, setEditRole] = useState<UserRole>('guru');
+  const [editIsActive, setEditIsActive] = useState(true);
+  const [editPassword, setEditPassword] = useState('');
+  const [editUserError, setEditUserError] = useState('');
+  const [savingEditUser, setSavingEditUser] = useState(false);
+
   const [editingSubjectId, setEditingSubjectId] = useState<string | null>(null);
   const [subName, setSubName] = useState('');
   const [subKkm, setSubKkm] = useState(70);
@@ -164,16 +178,17 @@ export function SettingsManager({
   }, [settings]);
 
   useEffect(() => {
-    if (!resetUser && !addSubjectOpen && !addUserOpen) return;
+    if (!resetUser && !editUser && !addSubjectOpen && !addUserOpen) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== 'Escape') return;
       if (resetUser) setResetUser(null);
+      if (editUser) setEditUser(null);
       if (addSubjectOpen) setAddSubjectOpen(false);
       if (addUserOpen) setAddUserOpen(false);
     }
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [resetUser, addSubjectOpen, addUserOpen]);
+  }, [resetUser, editUser, addSubjectOpen, addUserOpen]);
 
   async function handleLogoFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
@@ -308,6 +323,56 @@ export function SettingsManager({
       setUserError(err instanceof Error ? err.message : 'Gagal membuat akun pengguna.');
     } finally {
       setAddingUser(false);
+    }
+  }
+
+  function openEditUserModal(target: RapotUser) {
+    setEditUser(target);
+    setEditUsername(target.username);
+    setEditFullName(target.fullName);
+    setEditRole(target.role);
+    setEditIsActive(target.isActive);
+    setEditPassword('');
+    setEditUserError('');
+  }
+
+  async function handleEditUserSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editUser) return;
+    setEditUserError('');
+
+    const cleanUsername = editUsername.trim().toLowerCase();
+    const cleanName = editFullName.trim();
+    if (cleanUsername.length < 3) {
+      setEditUserError('Username minimal 3 karakter.');
+      return;
+    }
+    if (cleanName.length < 2) {
+      setEditUserError('Nama lengkap minimal 2 karakter.');
+      return;
+    }
+    if (editPassword.length > 0 && editPassword.length < 6) {
+      setEditUserError('Jika ingin mengganti kata sandi, minimal 6 karakter.');
+      return;
+    }
+
+    const isSelf = editUser.id === currentUserId;
+    setSavingEditUser(true);
+    try {
+      await onSaveUser({
+        id: editUser.id,
+        username: cleanUsername,
+        fullName: cleanName,
+        role: isSelf ? editUser.role : editRole,
+        isActive: isSelf ? true : editIsActive,
+        ...(editPassword.length >= 6 ? { password: editPassword } : {}),
+      });
+      setEditUser(null);
+      setEditPassword('');
+    } catch (err) {
+      setEditUserError(err instanceof Error ? err.message : 'Gagal menyimpan perubahan akun.');
+    } finally {
+      setSavingEditUser(false);
     }
   }
 
@@ -722,32 +787,68 @@ export function SettingsManager({
                 <th>Username</th>
                 <th>Nama dan gelar</th>
                 <th>Peran</th>
-                <th>Tindakan</th>
+                <th>Kelas binaan</th>
+                <th style={{ width: '105px' }}>Status</th>
+                <th style={{ width: '240px' }}>Tindakan</th>
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
-                <tr key={u.id}>
-                  <td>{u.username}</td>
-                  <td>
-                    <strong>{u.fullName}</strong>
-                  </td>
-                  <td>{u.role === 'admin' ? 'Admin' : 'Guru kelas'}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn btn-quiet rapot-btn-sm"
-                      onClick={() => {
-                        setResetUser(u);
-                        setResetPassword('');
-                        setResetError('');
-                      }}
-                    >
-                      Reset sandi
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {users.map((u) => {
+                const ownedClasses = classes
+                  .filter((c) => c.teacherId === u.id)
+                  .map((c) => c.name);
+                return (
+                  <tr key={u.id}>
+                    <td>{u.username}</td>
+                    <td>
+                      <strong>{u.fullName}</strong>
+                      {u.id === currentUserId && (
+                        <div className="er-cell-sub">Akun Anda saat ini</div>
+                      )}
+                    </td>
+                    <td>{u.role === 'admin' ? 'Admin' : 'Guru kelas'}</td>
+                    <td>
+                      {ownedClasses.length > 0
+                        ? ownedClasses.join(', ')
+                        : u.role === 'admin'
+                          ? 'Semua kelas'
+                          : '-'}
+                    </td>
+                    <td>
+                      <span
+                        className="status-tag"
+                        data-status={u.isActive ? 'final' : 'ungraded'}
+                      >
+                        {u.isActive ? 'Aktif' : 'Nonaktif'}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="mgr-row-actions er-row-actions-inline">
+                        <button
+                          type="button"
+                          className="btn rapot-btn-primary rapot-btn-sm"
+                          onClick={() => openEditUserModal(u)}
+                        >
+                          <PencilLine size={15} aria-hidden="true" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-quiet rapot-btn-sm"
+                          onClick={() => {
+                            setResetUser(u);
+                            setResetPassword('');
+                            setResetError('');
+                          }}
+                        >
+                          <KeyRound size={15} aria-hidden="true" />
+                          <span>Reset sandi</span>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -1201,6 +1302,142 @@ export function SettingsManager({
                   aria-busy={addingUser}
                 >
                   {addingUser ? 'Menyimpan...' : 'Simpan akun'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Edit Akun Guru / Admin */}
+      {editUser && (
+        <div
+          className="modal-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditUser(null);
+          }}
+        >
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="modal-edit-user-title"
+          >
+            <div className="modal-head">
+              <h2 id="modal-edit-user-title">Edit akun guru / admin</h2>
+              <button
+                type="button"
+                className="wb-inline-btn"
+                onClick={() => setEditUser(null)}
+              >
+                Tutup
+              </button>
+            </div>
+
+            <form className="login-form" onSubmit={handleEditUserSubmit}>
+              <div className="field">
+                <label htmlFor="edit-user-fullname">Nama lengkap dan gelar</label>
+                <input
+                  id="edit-user-fullname"
+                  type="text"
+                  className="input"
+                  required
+                  minLength={2}
+                  placeholder="Nama guru untuk tanda tangan rapot"
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  disabled={savingEditUser}
+                />
+              </div>
+
+              <div className="field-row">
+                <div className="field">
+                  <label htmlFor="edit-user-username">Username login</label>
+                  <input
+                    id="edit-user-username"
+                    type="text"
+                    className="input"
+                    required
+                    minLength={3}
+                    value={editUsername}
+                    onChange={(e) => setEditUsername(e.target.value)}
+                    disabled={savingEditUser}
+                  />
+                </div>
+
+                <div className="field">
+                  <label htmlFor="edit-user-role">Peran akses</label>
+                  <select
+                    id="edit-user-role"
+                    className="input"
+                    value={editRole}
+                    onChange={(e) => setEditRole(e.target.value as UserRole)}
+                    disabled={savingEditUser || editUser.id === currentUserId}
+                  >
+                    <option value="guru">Guru kelas</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="field-row">
+                <div className="field">
+                  <label htmlFor="edit-user-status">Status akun</label>
+                  <select
+                    id="edit-user-status"
+                    className="input"
+                    value={editIsActive ? 'active' : 'inactive'}
+                    onChange={(e) => setEditIsActive(e.target.value === 'active')}
+                    disabled={savingEditUser || editUser.id === currentUserId}
+                  >
+                    <option value="active">Aktif (bisa masuk)</option>
+                    <option value="inactive">Nonaktif (akses ditutup)</option>
+                  </select>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="edit-user-password">Kata sandi baru (opsional)</label>
+                  <input
+                    id="edit-user-password"
+                    type="password"
+                    className="input"
+                    autoComplete="new-password"
+                    placeholder="Kosongkan jika tetap"
+                    value={editPassword}
+                    onChange={(e) => setEditPassword(e.target.value)}
+                    disabled={savingEditUser}
+                  />
+                </div>
+              </div>
+
+              {editUser.id === currentUserId && (
+                <p className="field-hint">
+                  Peran dan status akun Anda sendiri dikunci agar tidak terkunci keluar.
+                </p>
+              )}
+
+              {editUserError && (
+                <div className="form-status" data-tone="error" role="alert">
+                  {editUserError}
+                </div>
+              )}
+
+              <div className="form-actions form-actions-end">
+                <button
+                  type="button"
+                  className="btn btn-quiet rapot-btn-sm"
+                  onClick={() => setEditUser(null)}
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-solid rapot-btn-sm"
+                  disabled={savingEditUser}
+                  aria-busy={savingEditUser}
+                >
+                  {savingEditUser ? 'Menyimpan...' : 'Simpan perubahan'}
                 </button>
               </div>
             </form>

@@ -67,6 +67,14 @@ export async function changeOwnPassword(
   });
 }
 
+export async function updateOwnProfile(fullName: string): Promise<RapotUser> {
+  const res = await apiFetch<{ user: RapotUser }>('/auth/profile', {
+    method: 'PATCH',
+    body: JSON.stringify({ fullName: fullName.trim() }),
+  });
+  return res.user;
+}
+
 export async function getCurrentUser(): Promise<RapotUser | null> {
   try {
     const res = await apiFetch<{ user: RapotUser }>('/auth/me');
