@@ -494,4 +494,71 @@ describe('HIC Rapot API (/api/rapot)', () => {
       sqlite.close();
     }
   }, 15000);
+
+  test('admin can edit class teacher/name and delete empty class while non-empty class is protected (409)', async () => {
+    const { app, sqlite, loginAs } = await setupTestApp();
+    try {
+      const admin = await loginAs('kepala', 'hic2026');
+      const bootRes = await app.handle(
+        new Request('http://localhost/api/rapot/bootstrap', {
+          headers: { Cookie: admin.cookie },
+        }),
+      );
+      const boot = (await bootRes.json()) as {
+        classes: { id: string; termId: string }[];
+      };
+      const existingClassId = boot.classes[0].id;
+      const existingTermId = boot.classes[0].termId;
+
+      // Hapus kelas yang masih punya santri -> ditolak 409
+      const delUsed = await app.handle(
+        new Request(`http://localhost/api/rapot/classes/${existingClassId}`, {
+          method: 'DELETE',
+          headers: { Cookie: admin.cookie },
+        }),
+      );
+      expect(delUsed.status).toBe(409);
+
+      // Tambah kelas kosong lalu ubah nama & guru pengampunya -> 200
+      const createRes = await app.handle(
+        new Request('http://localhost/api/rapot/classes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Cookie: admin.cookie },
+          body: JSON.stringify({
+            name: 'Al-Khawarizmi',
+            teacherId: 'usr-admin-1',
+            termId: existingTermId,
+          }),
+        }),
+      );
+      expect(createRes.status).toBe(201);
+      const created = (await createRes.json()) as { id: string; name: string; teacherId: string };
+
+      const patchRes = await app.handle(
+        new Request(`http://localhost/api/rapot/classes/${created.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Cookie: admin.cookie },
+          body: JSON.stringify({
+            name: 'Al-Khawarizmi A',
+            teacherId: 'usr-guru-1',
+          }),
+        }),
+      );
+      expect(patchRes.status).toBe(200);
+      const updated = (await patchRes.json()) as { name: string; teacherId: string };
+      expect(updated.name).toBe('Al-Khawarizmi A');
+      expect(updated.teacherId).toBe('usr-guru-1');
+
+      // Hapus kelas kosong -> 204
+      const delEmpty = await app.handle(
+        new Request(`http://localhost/api/rapot/classes/${created.id}`, {
+          method: 'DELETE',
+          headers: { Cookie: admin.cookie },
+        }),
+      );
+      expect(delEmpty.status).toBe(204);
+    } finally {
+      sqlite.close();
+    }
+  });
 });

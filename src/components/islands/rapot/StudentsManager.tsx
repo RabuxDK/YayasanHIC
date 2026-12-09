@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
+import { PencilLine, Trash2 } from 'lucide-react';
 import type {
   AcademicTerm,
   ClassRoom,
@@ -40,6 +41,7 @@ interface Props {
     items: { nis: string; fullName: string; classId: string; defaultJilid: string }[],
   ) => Promise<number>;
   onUpsertClass: (payload: Omit<ClassRoom, 'id'> & { id?: string }) => Promise<void>;
+  onDeleteClass?: (classId: string) => Promise<void>;
   onOpenStudentReport: (studentId: string, termId?: string) => void;
   onPrintArchiveReport: (entry: PrintableReportEntry, docTerm: AcademicTerm) => void;
   onOpenBatchPrint: (preset?: BatchPrintPreset) => void;
@@ -58,6 +60,7 @@ export function StudentsManager({
   onDeleteStudent,
   onBulkImport,
   onUpsertClass,
+  onDeleteClass,
   onOpenStudentReport,
   onPrintArchiveReport,
   onOpenBatchPrint,
@@ -85,6 +88,8 @@ export function StudentsManager({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [classModalOpen, setClassModalOpen] = useState(false);
+  const [editingClassId, setEditingClassId] = useState<string | undefined>(undefined);
+  const [editingClassTermId, setEditingClassTermId] = useState<string | undefined>(undefined);
   const [className, setClassName] = useState('');
   const [classTeacherId, setClassTeacherId] = useState('');
   const [classError, setClassError] = useState('');
@@ -92,7 +97,16 @@ export function StudentsManager({
   const [archiveStudentId, setArchiveStudentId] = useState<string | null>(null);
   const [previewDocReportId, setPreviewDocReportId] = useState<string | null>(null);
 
-  const teachers = useMemo(() => users.filter((u) => u.isActive), [users]);
+  const teachers = useMemo(
+    () =>
+      users
+        .filter((u) => u.isActive)
+        .sort((a, b) => {
+          if (a.role !== b.role) return a.role === 'guru' ? -1 : 1;
+          return a.fullName.localeCompare(b.fullName);
+        }),
+    [users],
+  );
   const termMap = useMemo(() => new Map(terms.map((t) => [t.id, t])), [terms]);
 
   const visibleClasses = useMemo(() => {
@@ -353,6 +367,24 @@ export function StudentsManager({
     }
   }
 
+  function openNewClass() {
+    setEditingClassId(undefined);
+    setEditingClassTermId(term.id);
+    setClassName('');
+    setClassTeacherId(teachers[0]?.id ?? '');
+    setClassError('');
+    setClassModalOpen(true);
+  }
+
+  function openEditClass(cls: ClassRoom) {
+    setEditingClassId(cls.id);
+    setEditingClassTermId(cls.termId);
+    setClassName(cls.name);
+    setClassTeacherId(cls.teacherId);
+    setClassError('');
+    setClassModalOpen(true);
+  }
+
   async function handleClassSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setClassError('');
@@ -363,14 +395,22 @@ export function StudentsManager({
     setSubmitting(true);
     try {
       await onUpsertClass({
+        id: editingClassId,
         name: className.trim(),
         teacherId: classTeacherId,
-        termId: term.id,
+        termId: editingClassTermId ?? term.id,
       });
       setClassModalOpen(false);
+      setEditingClassId(undefined);
       setClassName('');
     } catch (err) {
-      setClassError(err instanceof Error ? err.message : 'Gagal menambah kelas.');
+      setClassError(
+        err instanceof Error
+          ? err.message
+          : editingClassId
+            ? 'Gagal menyimpan perubahan kelas.'
+            : 'Gagal menambah kelas.',
+      );
     } finally {
       setSubmitting(false);
     }
@@ -392,12 +432,7 @@ export function StudentsManager({
             <button
               type="button"
               className="btn btn-quiet rapot-btn-sm"
-              onClick={() => {
-                setClassName('');
-                setClassTeacherId(teachers[0]?.id ?? '');
-                setClassError('');
-                setClassModalOpen(true);
-              }}
+              onClick={openNewClass}
             >
               Tambah kelas
             </button>
@@ -458,6 +493,7 @@ export function StudentsManager({
                   <th>Kelas</th>
                   <th>Guru kelas</th>
                   <th>Jumlah santri</th>
+                  {user.role === 'admin' && <th style={{ width: '210px' }}>Tindakan</th>}
                 </tr>
               </thead>
               <tbody>
@@ -473,6 +509,38 @@ export function StudentsManager({
                       </td>
                       <td>{teacher}</td>
                       <td className="num">{count} santri</td>
+                      {user.role === 'admin' && (
+                        <td>
+                          <div className="mgr-row-actions er-row-actions-inline">
+                            <button
+                              type="button"
+                              className="btn rapot-btn-primary rapot-btn-sm"
+                              onClick={() => openEditClass(cls)}
+                            >
+                              <PencilLine size={15} aria-hidden="true" />
+                              <span>Edit</span>
+                            </button>
+                            {onDeleteClass && (
+                              <button
+                                type="button"
+                                className="btn rapot-btn-danger rapot-btn-sm"
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `Hapus kelas "${cls.name}"? Kelas yang masih memiliki santri tidak dapat dihapus.`,
+                                    )
+                                  ) {
+                                    void onDeleteClass(cls.id);
+                                  }
+                                }}
+                              >
+                                <Trash2 size={15} aria-hidden="true" />
+                                <span>Hapus</span>
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -1110,7 +1178,9 @@ export function StudentsManager({
             aria-labelledby="modal-class-title"
           >
             <div className="modal-head">
-              <h2 id="modal-class-title">Tambah kelas baru</h2>
+              <h2 id="modal-class-title">
+                {editingClassId ? 'Edit kelas & guru pengampu' : 'Tambah kelas baru'}
+              </h2>
               <button
                 type="button"
                 className="wb-inline-btn"
@@ -1143,7 +1213,7 @@ export function StudentsManager({
                   <option value="">Pilih guru kelas</option>
                   {teachers.map((teacher) => (
                     <option key={teacher.id} value={teacher.id}>
-                      {teacher.fullName}
+                      {teacher.fullName} ({teacher.role === 'admin' ? 'Admin' : 'Guru kelas'})
                     </option>
                   ))}
                 </select>
@@ -1168,7 +1238,11 @@ export function StudentsManager({
                   className="btn rapot-btn-primary rapot-btn-sm"
                   disabled={submitting}
                 >
-                  {submitting ? 'Menyimpan...' : 'Simpan kelas'}
+                  {submitting
+                    ? 'Menyimpan...'
+                    : editingClassId
+                      ? 'Simpan perubahan'
+                      : 'Simpan kelas'}
                 </button>
               </div>
             </form>

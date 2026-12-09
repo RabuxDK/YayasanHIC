@@ -33,6 +33,7 @@ import type {
 import {
   bulkImportStudents,
   changeOwnPassword,
+  deleteClassRoom,
   deleteStudent,
   deleteSubjectMaster,
   fetchBootstrap,
@@ -339,7 +340,24 @@ export function RapotApp() {
       else nextClasses.push(saved);
       return { ...prev, classes: nextClasses };
     });
-    showToast('ok', `Kelas ${saved.name} tersimpan.`);
+    showToast(
+      'ok',
+      payload.id
+        ? `Kelas ${saved.name} berhasil diperbarui.`
+        : `Kelas ${saved.name} tersimpan.`,
+    );
+  }
+
+  async function handleDeleteClass(classId: string) {
+    try {
+      await deleteClassRoom(classId);
+      setData((prev) =>
+        prev ? { ...prev, classes: prev.classes.filter((c) => c.id !== classId) } : prev,
+      );
+      showToast('note', 'Kelas dihapus.');
+    } catch (err) {
+      showToast('error', err instanceof Error ? err.message : 'Gagal menghapus kelas.');
+    }
   }
 
   async function handleSaveSettings(
@@ -786,6 +804,7 @@ export function RapotApp() {
                 onDeleteStudent={handleDeleteStudent}
                 onBulkImport={handleBulkImport}
                 onUpsertClass={handleUpsertClass}
+                onDeleteClass={handleDeleteClass}
                 onOpenStudentReport={(studentId, targetTermId) => {
                   if (targetTermId) setActiveTermId(targetTermId);
                   setSelectedStudentId(studentId);

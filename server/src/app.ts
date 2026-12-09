@@ -742,6 +742,38 @@ export function createRapotApp(options: CreateRapotAppOptions) {
       },
     )
 
+    .delete('/classes/:id', ({ params, request, set }) => {
+      const admin = requireAdmin(request, set);
+      if (!admin) {
+        return {
+          message:
+            set.status === 403
+              ? 'Hanya admin yang dapat menghapus kelas.'
+              : 'Sesi masuk tidak ditemukan.',
+        };
+      }
+      const current = db.select().from(classes).where(eq(classes.id, params.id)).get();
+      if (!current) {
+        set.status = 404;
+        return { message: 'Data kelas tidak ditemukan.' };
+      }
+      const hasStudent = db
+        .select({ id: students.id })
+        .from(students)
+        .where(eq(students.classId, params.id))
+        .get();
+      if (hasStudent) {
+        set.status = 409;
+        return {
+          message:
+            'Kelas ini masih memiliki santri. Pindahkan atau hapus santri terlebih dahulu sebelum menghapus kelas.',
+        };
+      }
+      db.delete(classes).where(eq(classes.id, params.id)).run();
+      set.status = 204;
+      return '';
+    })
+
     // Templates (Admin & Guru)
     .put(
       '/templates',

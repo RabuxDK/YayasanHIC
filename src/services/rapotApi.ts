@@ -139,6 +139,10 @@ export async function upsertClassRoom(
   });
 }
 
+export async function deleteClassRoom(classId: string): Promise<void> {
+  await apiFetch(`/classes/${encodeURIComponent(classId)}`, { method: 'DELETE' });
+}
+
 export async function saveSettings(settings: InstitutionSettings): Promise<InstitutionSettings> {
   return apiFetch<InstitutionSettings>('/settings', {
     method: 'PUT',
