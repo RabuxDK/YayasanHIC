@@ -759,6 +759,14 @@ a:focus-visible {
   overflow: hidden;
 }
 
+.ak-modal-box-sm {
+  max-width: 540px;
+}
+
+.ak-modal-box-md {
+  max-width: 700px;
+}
+
 .ak-modal-head {
   padding: var(--space-md) var(--space-lg);
   border-bottom: 1px solid var(--color-rule);
@@ -775,6 +783,14 @@ a:focus-visible {
   display: grid;
   gap: var(--space-lg);
   justify-items: center;
+}
+
+.ak-modal-form-body {
+  padding: var(--space-lg);
+  overflow-y: auto;
+  background: var(--color-paper);
+  display: grid;
+  gap: var(--space-md);
 }
 
 /* Print Canvas & Sheet Framing */

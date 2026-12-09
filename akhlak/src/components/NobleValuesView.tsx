@@ -1,7 +1,8 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { Edit3, Plus, Save, Trash2, X } from 'lucide-react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { Edit3, Plus, Save, Trash2 } from 'lucide-react';
 import { akhlakApi } from '../services/akhlakApi';
 import type { NobleValue, ValueAspect } from '../types/akhlak';
+import { AkhlakModal, ConfirmDeleteModal } from './AkhlakModal';
 
 interface NobleValuesViewProps {
   nobleValues: NobleValue[];
@@ -14,25 +15,40 @@ export function NobleValuesView({
   aspects,
   onRefresh,
 }: NobleValuesViewProps) {
+  const aspectsSectionRef = useRef<HTMLElement | null>(null);
   const sortedValues = useMemo(
     () => [...nobleValues].sort((a, b) => a.sortOrder - b.sortOrder),
     [nobleValues],
   );
   const [selectedValueId, setSelectedValueId] = useState<string>(sortedValues[0]?.id ?? '');
 
-  // Nilai Mulia form
-  const [editingNvId, setEditingNvId] = useState<string | null>(null);
+  // Modal Nilai Mulia (Tambah / Edit)
+  const [nvModalOpen, setNvModalOpen] = useState(false);
+  const [editingNv, setEditingNv] = useState<NobleValue | null>(null);
   const [nvTitle, setNvTitle] = useState('');
   const [nvOrder, setNvOrder] = useState<number>(sortedValues.length + 1);
   const [savingNv, setSavingNv] = useState(false);
+  const [nvModalError, setNvModalError] = useState('');
 
-  // Aspek form
-  const [editingAspectId, setEditingAspectId] = useState<string | null>(null);
+  // Modal Konfirmasi Hapus Nilai Mulia
+  const [deletingNv, setDeletingNv] = useState<NobleValue | null>(null);
+  const [deletingNvBusy, setDeletingNvBusy] = useState(false);
+  const [deletingNvError, setDeletingNvError] = useState('');
+
+  // Modal Aspek (Tambah / Edit)
+  const [aspectModalOpen, setAspectModalOpen] = useState(false);
+  const [editingAspect, setEditingAspect] = useState<ValueAspect | null>(null);
   const [aspectText, setAspectText] = useState('');
   const [applies12, setApplies12] = useState(true);
   const [applies34, setApplies34] = useState(true);
   const [applies56, setApplies56] = useState(true);
   const [savingAspect, setSavingAspect] = useState(false);
+  const [aspectModalError, setAspectModalError] = useState('');
+
+  // Modal Konfirmasi Hapus Aspek
+  const [deletingAspect, setDeletingAspect] = useState<ValueAspect | null>(null);
+  const [deletingAspectBusy, setDeletingAspectBusy] = useState(false);
+  const [deletingAspectError, setDeletingAspectError] = useState('');
 
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -48,28 +64,31 @@ export function NobleValuesView({
     [aspects, activeValueId],
   );
 
-  function startEditNv(nv: NobleValue) {
-    setEditingNvId(nv.id);
-    setNvTitle(nv.title);
-    setNvOrder(nv.sortOrder);
-    setError('');
-    setMessage('');
-  }
-
-  function resetNvForm() {
-    setEditingNvId(null);
+  function openAddNvModal() {
+    setEditingNv(null);
     setNvTitle('');
     setNvOrder(sortedValues.length + 1);
+    setNvModalError('');
+    setNvModalOpen(true);
+  }
+
+  function openEditNvModal(nv: NobleValue) {
+    setEditingNv(nv);
+    setNvTitle(nv.title);
+    setNvOrder(nv.sortOrder);
+    setNvModalError('');
+    setNvModalOpen(true);
   }
 
   async function handleSaveNv(e: FormEvent) {
     e.preventDefault();
+    setNvModalError('');
     setError('');
     setMessage('');
     setSavingNv(true);
     try {
-      if (editingNvId) {
-        await akhlakApi.updateNobleValue(editingNvId, {
+      if (editingNv) {
+        await akhlakApi.updateNobleValue(editingNv.id, {
           title: nvTitle,
           sortOrder: Number(nvOrder) || 1,
         });
@@ -82,58 +101,63 @@ export function NobleValuesView({
         if (res.nobleValue) setSelectedValueId(res.nobleValue.id);
         setMessage('Nilai Mulia baru berhasil ditambahkan.');
       }
-      resetNvForm();
+      setNvModalOpen(false);
       await onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan Nilai Mulia.');
+      setNvModalError(err instanceof Error ? err.message : 'Gagal menyimpan Nilai Mulia.');
     } finally {
       setSavingNv(false);
     }
   }
 
-  async function handleDeleteNv(nv: NobleValue) {
-    if (!window.confirm(`Hapus Nilai Mulia "${nv.title}" beserta seluruh aspek dan skornya?`)) {
-      return;
-    }
-    setError('');
-    setMessage('');
+  async function handleConfirmDeleteNv() {
+    if (!deletingNv) return;
+    setDeletingNvError('');
+    setDeletingNvBusy(true);
     try {
-      await akhlakApi.deleteNobleValue(nv.id);
-      if (selectedValueId === nv.id) setSelectedValueId('');
+      const removedTitle = deletingNv.title;
+      await akhlakApi.deleteNobleValue(deletingNv.id);
+      if (selectedValueId === deletingNv.id) setSelectedValueId('');
+      setDeletingNv(null);
       await onRefresh();
-      setMessage(`Nilai Mulia "${nv.title}" dihapus.`);
+      setMessage(`Nilai Mulia "${removedTitle}" berhasil dihapus.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus Nilai Mulia.');
+      setDeletingNvError(err instanceof Error ? err.message : 'Gagal menghapus Nilai Mulia.');
+    } finally {
+      setDeletingNvBusy(false);
     }
   }
 
-  function startEditAspect(asp: ValueAspect) {
-    setEditingAspectId(asp.id);
-    setAspectText(asp.text);
-    setApplies12(asp.applies12);
-    setApplies34(asp.applies34);
-    setApplies56(asp.applies56);
-    setError('');
-    setMessage('');
-  }
-
-  function resetAspectForm() {
-    setEditingAspectId(null);
+  function openAddAspectModal() {
+    setEditingAspect(null);
     setAspectText('');
     setApplies12(true);
     setApplies34(true);
     setApplies56(true);
+    setAspectModalError('');
+    setAspectModalOpen(true);
+  }
+
+  function openEditAspectModal(asp: ValueAspect) {
+    setEditingAspect(asp);
+    setAspectText(asp.text);
+    setApplies12(asp.applies12);
+    setApplies34(asp.applies34);
+    setApplies56(asp.applies56);
+    setAspectModalError('');
+    setAspectModalOpen(true);
   }
 
   async function handleSaveAspect(e: FormEvent) {
     e.preventDefault();
     if (!activeValueId) return;
+    setAspectModalError('');
     setError('');
     setMessage('');
     setSavingAspect(true);
     try {
-      if (editingAspectId) {
-        await akhlakApi.updateAspect(editingAspectId, {
+      if (editingAspect) {
+        await akhlakApi.updateAspect(editingAspect.id, {
           text: aspectText,
           applies12,
           applies34,
@@ -151,10 +175,10 @@ export function NobleValuesView({
         });
         setMessage('Aspek indikator baru berhasil ditambahkan.');
       }
-      resetAspectForm();
+      setAspectModalOpen(false);
       await onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan aspek indikator.');
+      setAspectModalError(err instanceof Error ? err.message : 'Gagal menyimpan aspek indikator.');
     } finally {
       setSavingAspect(false);
     }
@@ -179,18 +203,27 @@ export function NobleValuesView({
     }
   }
 
-  async function handleDeleteAspect(asp: ValueAspect) {
-    if (!window.confirm(`Hapus aspek "${asp.text}"?`)) return;
-    setError('');
-    setMessage('');
+  async function handleConfirmDeleteAspect() {
+    if (!deletingAspect) return;
+    setDeletingAspectError('');
+    setDeletingAspectBusy(true);
     try {
-      await akhlakApi.deleteAspect(asp.id);
-      if (editingAspectId === asp.id) resetAspectForm();
+      await akhlakApi.deleteAspect(deletingAspect.id);
+      setDeletingAspect(null);
       await onRefresh();
       setMessage('Aspek indikator berhasil dihapus.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus aspek.');
+      setDeletingAspectError(err instanceof Error ? err.message : 'Gagal menghapus aspek.');
+    } finally {
+      setDeletingAspectBusy(false);
     }
+  }
+
+  function handleSelectValueForAspects(id: string) {
+    setSelectedValueId(id);
+    window.setTimeout(() => {
+      aspectsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 60);
   }
 
   return (
@@ -208,11 +241,17 @@ export function NobleValuesView({
 
       {/* Tabel 13 Nilai Mulia */}
       <section className="ak-surface ak-stack">
-        <div>
-          <h2>Daftar Nilai Mulia ({sortedValues.length})</h2>
-          <p className="ak-muted">
-            Klik tombol "Kelola aspek" pada baris Nilai Mulia untuk mengatur daftar indikator dan jenjang kelasnya.
-          </p>
+        <div className="ak-row-between">
+          <div>
+            <h2>Daftar Nilai Mulia ({sortedValues.length})</h2>
+            <p className="ak-muted">
+              Klik "Kelola aspek" untuk mengatur daftar butir perilaku dan jenjang kelas di bawah Nilai Mulia tersebut.
+            </p>
+          </div>
+          <button type="button" className="ak-btn ak-btn-primary" onClick={openAddNvModal}>
+            <Plus size={16} />
+            Tambah Nilai Mulia
+          </button>
         </div>
 
         <div className="ak-table-wrap">
@@ -246,17 +285,14 @@ export function NobleValuesView({
                         <button
                           type="button"
                           className={`ak-btn ak-btn-sm ${isSelected ? 'ak-btn-primary' : ''}`}
-                          onClick={() => {
-                            setSelectedValueId(nv.id);
-                            resetAspectForm();
-                          }}
+                          onClick={() => handleSelectValueForAspects(nv.id)}
                         >
                           Kelola aspek
                         </button>
                         <button
                           type="button"
                           className="ak-btn ak-btn-sm"
-                          onClick={() => startEditNv(nv)}
+                          onClick={() => openEditNvModal(nv)}
                         >
                           <Edit3 size={15} />
                           Edit
@@ -264,7 +300,11 @@ export function NobleValuesView({
                         <button
                           type="button"
                           className="ak-btn ak-btn-sm ak-btn-danger"
-                          onClick={() => handleDeleteNv(nv)}
+                          aria-label={`Hapus ${nv.title}`}
+                          onClick={() => {
+                            setDeletingNvError('');
+                            setDeletingNv(nv);
+                          }}
                         >
                           <Trash2 size={15} />
                         </button>
@@ -276,54 +316,24 @@ export function NobleValuesView({
             </tbody>
           </table>
         </div>
-
-        <form className="ak-row" onSubmit={handleSaveNv}>
-          <label className="ak-label" style={{ flex: 2, minWidth: '220px' }}>
-            {editingNvId ? 'Edit nama Nilai Mulia' : 'Tambah Nilai Mulia baru'}
-            <input
-              className="ak-input"
-              placeholder="Contoh: Taqwa kepada Allah/Tuhan Yang Maha Esa"
-              value={nvTitle}
-              onChange={(e) => setNvTitle(e.target.value)}
-              required
-            />
-          </label>
-          <label className="ak-label" style={{ width: '110px' }}>
-            Urutan
-            <input
-              className="ak-input"
-              type="number"
-              min={1}
-              value={nvOrder}
-              onChange={(e) => setNvOrder(Number(e.target.value))}
-              required
-            />
-          </label>
-          <div className="ak-row" style={{ alignSelf: 'end' }}>
-            <button type="submit" className="ak-btn ak-btn-primary" disabled={savingNv}>
-              {editingNvId ? <Save size={16} /> : <Plus size={16} />}
-              {editingNvId ? 'Simpan' : 'Tambah'}
-            </button>
-            {editingNvId && (
-              <button type="button" className="ak-btn" onClick={resetNvForm}>
-                <X size={16} />
-                Batal
-              </button>
-            )}
-          </div>
-        </form>
       </section>
 
       {/* Tabel Aspek untuk Nilai Mulia Terpilih */}
       {activeValue && (
-        <section className="ak-surface ak-stack">
-          <div>
-            <h2>
-              Aspek Indikator: {activeValue.sortOrder}. {activeValue.title}
-            </h2>
-            <p className="ak-muted">
-              Centang jenjang kelas tempat aspek ini dinilai. Pada lembar cetak Rapor Akhlak, lingkaran jenjang hanya tampil pada kolom yang dicentang.
-            </p>
+        <section className="ak-surface ak-stack" ref={aspectsSectionRef}>
+          <div className="ak-row-between">
+            <div>
+              <h2>
+                Aspek Indikator: {activeValue.sortOrder}. {activeValue.title}
+              </h2>
+              <p className="ak-muted">
+                Centang jenjang kelas tempat aspek ini dinilai. Lingkaran jenjang di PDF Rapor Akhlak mengikuti centang di tabel ini.
+              </p>
+            </div>
+            <button type="button" className="ak-btn ak-btn-primary" onClick={openAddAspectModal}>
+              <Plus size={16} />
+              Tambah aspek
+            </button>
           </div>
 
           <div className="ak-table-wrap">
@@ -335,14 +345,14 @@ export function NobleValuesView({
                   <th style={{ width: '100px', textAlign: 'center' }}>Kelas 1-2</th>
                   <th style={{ width: '100px', textAlign: 'center' }}>Kelas 3-4</th>
                   <th style={{ width: '100px', textAlign: 'center' }}>Kelas 5-6</th>
-                  <th style={{ width: '170px' }}>Tindakan</th>
+                  <th style={{ width: '190px' }}>Tindakan</th>
                 </tr>
               </thead>
               <tbody>
                 {aspectsForSelected.length === 0 ? (
                   <tr>
                     <td colSpan={6} className="ak-muted">
-                      Belum ada aspek pada Nilai Mulia ini. Tambahkan aspek di bawah.
+                      Belum ada aspek pada Nilai Mulia ini. Klik tombol "Tambah aspek" untuk menambahkan.
                     </td>
                   </tr>
                 ) : (
@@ -378,11 +388,11 @@ export function NobleValuesView({
                         />
                       </td>
                       <td>
-                        <div className="ak-row">
+                        <div className="ak-row" style={{ flexWrap: 'nowrap' }}>
                           <button
                             type="button"
                             className="ak-btn ak-btn-sm"
-                            onClick={() => startEditAspect(asp)}
+                            onClick={() => openEditAspectModal(asp)}
                           >
                             <Edit3 size={15} />
                             Edit
@@ -390,7 +400,11 @@ export function NobleValuesView({
                           <button
                             type="button"
                             className="ak-btn ak-btn-sm ak-btn-danger"
-                            onClick={() => handleDeleteAspect(asp)}
+                            aria-label={`Hapus aspek ${asp.text}`}
+                            onClick={() => {
+                              setDeletingAspectError('');
+                              setDeletingAspect(asp);
+                            }}
                           >
                             <Trash2 size={15} />
                           </button>
@@ -402,27 +416,100 @@ export function NobleValuesView({
               </tbody>
             </table>
           </div>
+        </section>
+      )}
 
-          <form className="ak-stack-sm" onSubmit={handleSaveAspect}>
-            <div className="ak-row-between">
-              <h3>{editingAspectId ? 'Edit Aspek Indikator' : 'Tambah Aspek Baru'}</h3>
-              {editingAspectId && (
-                <button type="button" className="ak-btn ak-btn-sm" onClick={resetAspectForm}>
-                  <X size={15} />
-                  Batal edit
-                </button>
-              )}
+      {/* Modal Tambah / Edit Nilai Mulia */}
+      <AkhlakModal
+        open={nvModalOpen}
+        title={editingNv ? 'Edit Nilai Mulia' : 'Tambah Nilai Mulia Baru'}
+        subtitle="Nama Nilai Mulia akan tampil sebagai judul kelompok pada PDF Rapor Akhlak dan label batang Grafik Pencapaian."
+        onClose={() => setNvModalOpen(false)}
+      >
+        <form className="ak-stack-sm" onSubmit={handleSaveNv}>
+          {nvModalError && (
+            <div className="ak-alert ak-alert-error" role="alert">
+              {nvModalError}
             </div>
-            <label className="ak-label">
-              Kalimat aspek yang diamati setiap bulan
-              <input
-                className="ak-input"
-                placeholder="Contoh: Rajin berdoa, sebelum & sesudah kegiatan."
-                value={aspectText}
-                onChange={(e) => setAspectText(e.target.value)}
-                required
-              />
-            </label>
+          )}
+          <label className="ak-label">
+            Nama Nilai Mulia
+            <input
+              className="ak-input"
+              placeholder="Contoh: Taqwa kepada Allah/Tuhan Yang Maha Esa"
+              value={nvTitle}
+              onChange={(e) => setNvTitle(e.target.value)}
+              required
+            />
+          </label>
+          <label className="ak-label">
+            Nomor urutan tampil
+            <input
+              className="ak-input"
+              type="number"
+              min={1}
+              value={nvOrder}
+              onChange={(e) => setNvOrder(Number(e.target.value))}
+              required
+            />
+          </label>
+          <div className="ak-row" style={{ justifyContent: 'flex-end', marginTop: '8px' }}>
+            <button
+              type="button"
+              className="ak-btn"
+              onClick={() => setNvModalOpen(false)}
+              disabled={savingNv}
+            >
+              Batal
+            </button>
+            <button type="submit" className="ak-btn ak-btn-primary" disabled={savingNv}>
+              {editingNv ? <Save size={16} /> : <Plus size={16} />}
+              {savingNv ? 'Menyimpan...' : editingNv ? 'Simpan perubahan' : 'Tambah Nilai Mulia'}
+            </button>
+          </div>
+        </form>
+      </AkhlakModal>
+
+      {/* Modal Konfirmasi Hapus Nilai Mulia */}
+      <ConfirmDeleteModal
+        open={Boolean(deletingNv)}
+        title="Hapus Nilai Mulia"
+        description={
+          deletingNv
+            ? `Yakin ingin menghapus Nilai Mulia "${deletingNv.title}"? Seluruh aspek indikator dan skor bulanan yang terkait dengan Nilai Mulia ini juga akan ikut terhapus.`
+            : ''
+        }
+        busy={deletingNvBusy}
+        error={deletingNvError}
+        onClose={() => setDeletingNv(null)}
+        onConfirm={() => void handleConfirmDeleteNv()}
+      />
+
+      {/* Modal Tambah / Edit Aspek */}
+      <AkhlakModal
+        open={aspectModalOpen}
+        title={editingAspect ? 'Edit Aspek Indikator' : 'Tambah Aspek Indikator Baru'}
+        subtitle={activeValue ? `Nilai Mulia: ${activeValue.sortOrder}. ${activeValue.title}` : undefined}
+        onClose={() => setAspectModalOpen(false)}
+      >
+        <form className="ak-stack-sm" onSubmit={handleSaveAspect}>
+          {aspectModalError && (
+            <div className="ak-alert ak-alert-error" role="alert">
+              {aspectModalError}
+            </div>
+          )}
+          <label className="ak-label">
+            Uraian perilaku yang dinilai setiap bulan
+            <textarea
+              className="ak-textarea"
+              placeholder="Contoh: Rajin berdoa, sebelum & sesudah kegiatan."
+              value={aspectText}
+              onChange={(e) => setAspectText(e.target.value)}
+              required
+            />
+          </label>
+          <div className="ak-stack-sm">
+            <span className="ak-label">Jenjang kelas yang dinilai:</span>
             <div className="ak-row">
               <label className="ak-check-label">
                 <input
@@ -430,7 +517,7 @@ export function NobleValuesView({
                   checked={applies12}
                   onChange={(e) => setApplies12(e.target.checked)}
                 />
-                Berlaku di Kelas 1-2
+                Kelas 1-2
               </label>
               <label className="ak-check-label">
                 <input
@@ -438,7 +525,7 @@ export function NobleValuesView({
                   checked={applies34}
                   onChange={(e) => setApplies34(e.target.checked)}
                 />
-                Berlaku di Kelas 3-4
+                Kelas 3-4
               </label>
               <label className="ak-check-label">
                 <input
@@ -446,22 +533,41 @@ export function NobleValuesView({
                   checked={applies56}
                   onChange={(e) => setApplies56(e.target.checked)}
                 />
-                Berlaku di Kelas 5-6
+                Kelas 5-6
               </label>
             </div>
-            <div className="ak-row">
-              <button type="submit" className="ak-btn ak-btn-primary" disabled={savingAspect}>
-                {editingAspectId ? <Save size={16} /> : <Plus size={16} />}
-                {savingAspect
-                  ? 'Menyimpan...'
-                  : editingAspectId
-                    ? 'Simpan perubahan aspek'
-                    : 'Tambah aspek'}
-              </button>
-            </div>
-          </form>
-        </section>
-      )}
+          </div>
+          <div className="ak-row" style={{ justifyContent: 'flex-end', marginTop: '8px' }}>
+            <button
+              type="button"
+              className="ak-btn"
+              onClick={() => setAspectModalOpen(false)}
+              disabled={savingAspect}
+            >
+              Batal
+            </button>
+            <button type="submit" className="ak-btn ak-btn-primary" disabled={savingAspect}>
+              {editingAspect ? <Save size={16} /> : <Plus size={16} />}
+              {savingAspect ? 'Menyimpan...' : editingAspect ? 'Simpan perubahan' : 'Tambah aspek'}
+            </button>
+          </div>
+        </form>
+      </AkhlakModal>
+
+      {/* Modal Konfirmasi Hapus Aspek */}
+      <ConfirmDeleteModal
+        open={Boolean(deletingAspect)}
+        title="Hapus Aspek Indikator"
+        description={
+          deletingAspect
+            ? `Yakin ingin menghapus aspek "${deletingAspect.text}"? Semua nilai bulanan pada aspek ini akan ikut terhapus.`
+            : ''
+        }
+        busy={deletingAspectBusy}
+        error={deletingAspectError}
+        onClose={() => setDeletingAspect(null)}
+        onConfirm={() => void handleConfirmDeleteAspect()}
+      />
     </div>
   );
 }

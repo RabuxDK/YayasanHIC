@@ -1,7 +1,8 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
-import { Calendar, Check, Image as ImageIcon, Plus, Save, Trash2, Upload } from 'lucide-react';
+import { Calendar, Check, Edit3, Image as ImageIcon, Plus, Save, Trash2, Upload } from 'lucide-react';
 import { akhlakApi } from '../services/akhlakApi';
 import type { AcademicYear, AkhlakSettings } from '../types/akhlak';
+import { AkhlakModal } from './AkhlakModal';
 
 interface SettingsViewProps {
   settings: AkhlakSettings;
@@ -19,14 +20,16 @@ export function SettingsView({
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  // Form tahun ajaran
-  const [editingYearId, setEditingYearId] = useState<string | null>(null);
+  // Modal Tahun Ajaran (Tambah / Edit)
+  const [yearModalOpen, setYearModalOpen] = useState(false);
+  const [editingYear, setEditingYear] = useState<AcademicYear | null>(null);
   const [yearName, setYearName] = useState('');
   const [sem1Date, setSem1Date] = useState('20 Desember 2025');
   const [sem2Date, setSem2Date] = useState('20 Juni 2026');
   const [activeSem, setActiveSem] = useState<1 | 2>(1);
   const [yearActive, setYearActive] = useState(true);
   const [savingYear, setSavingYear] = useState(false);
+  const [yearModalError, setYearModalError] = useState('');
 
   async function handleSaveSettings(e: FormEvent) {
     e.preventDefault();
@@ -36,7 +39,7 @@ export function SettingsView({
     try {
       await akhlakApi.saveSettings(form);
       await onRefresh();
-      setMessage('Pengaturan lembaga dan kop/watermark berhasil disimpan.');
+      setMessage('Pengaturan lembaga dan logo/watermark berhasil disimpan.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal menyimpan pengaturan.');
     } finally {
@@ -63,32 +66,37 @@ export function SettingsView({
     };
   }
 
-  function startEditYear(year: AcademicYear) {
-    setEditingYearId(year.id);
-    setYearName(year.name);
-    setSem1Date(year.sem1ReportDate);
-    setSem2Date(year.sem2ReportDate);
-    setActiveSem(year.activeSemester);
-    setYearActive(year.isActive);
-  }
-
-  function resetYearForm() {
-    setEditingYearId(null);
+  function openAddYearModal() {
+    setEditingYear(null);
     setYearName('');
     setSem1Date('20 Desember 2026');
     setSem2Date('20 Juni 2027');
     setActiveSem(1);
     setYearActive(false);
+    setYearModalError('');
+    setYearModalOpen(true);
+  }
+
+  function openEditYearModal(year: AcademicYear) {
+    setEditingYear(year);
+    setYearName(year.name);
+    setSem1Date(year.sem1ReportDate);
+    setSem2Date(year.sem2ReportDate);
+    setActiveSem(year.activeSemester);
+    setYearActive(year.isActive);
+    setYearModalError('');
+    setYearModalOpen(true);
   }
 
   async function handleSubmitYear(e: FormEvent) {
     e.preventDefault();
+    setYearModalError('');
     setError('');
     setMessage('');
     setSavingYear(true);
     try {
-      if (editingYearId) {
-        await akhlakApi.updateAcademicYear(editingYearId, {
+      if (editingYear) {
+        await akhlakApi.updateAcademicYear(editingYear.id, {
           name: yearName,
           sem1ReportDate: sem1Date,
           sem2ReportDate: sem2Date,
@@ -106,10 +114,10 @@ export function SettingsView({
         });
         setMessage('Tahun ajaran baru berhasil ditambahkan.');
       }
-      resetYearForm();
+      setYearModalOpen(false);
       await onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan tahun ajaran.');
+      setYearModalError(err instanceof Error ? err.message : 'Gagal menyimpan tahun ajaran.');
     } finally {
       setSavingYear(false);
     }
@@ -301,11 +309,15 @@ export function SettingsView({
       <section className="ak-surface ak-stack">
         <div className="ak-row-between">
           <div>
-            <h2>Tahun Ajaran & Tanggal Rapor</h2>
+            <h2>Tahun Ajaran & Tanggal Rapor ({academicYears.length})</h2>
             <p className="ak-muted">
               Atur tanggal pembagian rapor Semester 1 (Juli s.d. Desember) dan Semester 2 (Januari s.d. Juni).
             </p>
           </div>
+          <button type="button" className="ak-btn ak-btn-primary" onClick={openAddYearModal}>
+            <Plus size={16} />
+            Tambah tahun ajaran
+          </button>
         </div>
 
         <div className="ak-table-wrap">
@@ -337,12 +349,13 @@ export function SettingsView({
                     )}
                   </td>
                   <td>
-                    <div className="ak-row">
+                    <div className="ak-row" style={{ flexWrap: 'nowrap' }}>
                       <button
                         type="button"
                         className="ak-btn ak-btn-sm"
-                        onClick={() => startEditYear(yr)}
+                        onClick={() => openEditYearModal(yr)}
                       >
+                        <Edit3 size={15} />
                         Edit
                       </button>
                       {!yr.isActive && (
@@ -362,79 +375,86 @@ export function SettingsView({
             </tbody>
           </table>
         </div>
+      </section>
 
+      {/* Modal Tambah / Edit Tahun Ajaran */}
+      <AkhlakModal
+        open={yearModalOpen}
+        title={editingYear ? 'Edit Tahun Ajaran' : 'Tambah Tahun Ajaran Baru'}
+        subtitle="Tanggal rapor tampil di atas kolom tanda tangan pada lembar Grafik Pencapaian Siswa."
+        onClose={() => setYearModalOpen(false)}
+      >
         <form className="ak-stack-sm" onSubmit={handleSubmitYear}>
-          <h3>{editingYearId ? 'Edit Tahun Ajaran' : 'Tambah Tahun Ajaran Baru'}</h3>
-          <div className="ak-grid-4">
-            <label className="ak-label">
-              Tahun ajaran
-              <input
-                className="ak-input"
-                placeholder="Contoh: 2026/2027"
-                value={yearName}
-                onChange={(e) => setYearName(e.target.value)}
-                required
-              />
-            </label>
-            <label className="ak-label">
-              Tanggal rapor Semester 1
-              <input
-                className="ak-input"
-                placeholder="20 Desember 2026"
-                value={sem1Date}
-                onChange={(e) => setSem1Date(e.target.value)}
-                required
-              />
-            </label>
-            <label className="ak-label">
-              Tanggal rapor Semester 2
-              <input
-                className="ak-input"
-                placeholder="20 Juni 2027"
-                value={sem2Date}
-                onChange={(e) => setSem2Date(e.target.value)}
-                required
-              />
-            </label>
-            <label className="ak-label">
-              Semester aktif default
-              <select
-                className="ak-select"
-                value={activeSem}
-                onChange={(e) => setActiveSem(Number(e.target.value) === 2 ? 2 : 1)}
-              >
-                <option value={1}>Semester 1</option>
-                <option value={2}>Semester 2</option>
-              </select>
-            </label>
-          </div>
-          <div className="ak-row">
-            <label className="ak-check-label">
-              <input
-                type="checkbox"
-                checked={yearActive}
-                onChange={(e) => setYearActive(e.target.checked)}
-              />
-              Jadikan tahun ajaran aktif sekarang
-            </label>
-          </div>
-          <div className="ak-row">
-            <button type="submit" className="ak-btn ak-btn-primary" disabled={savingYear}>
-              {editingYearId ? <Calendar size={16} /> : <Plus size={16} />}
-              {savingYear
-                ? 'Menyimpan...'
-                : editingYearId
-                  ? 'Simpan perubahan tahun ajaran'
-                  : 'Tambah tahun ajaran'}
+          {yearModalError && (
+            <div className="ak-alert ak-alert-error" role="alert">
+              {yearModalError}
+            </div>
+          )}
+          <label className="ak-label">
+            Tahun ajaran
+            <input
+              className="ak-input"
+              placeholder="Contoh: 2026/2027"
+              value={yearName}
+              onChange={(e) => setYearName(e.target.value)}
+              required
+            />
+          </label>
+          <label className="ak-label">
+            Tanggal rapor Semester 1
+            <input
+              className="ak-input"
+              placeholder="20 Desember 2026"
+              value={sem1Date}
+              onChange={(e) => setSem1Date(e.target.value)}
+              required
+            />
+          </label>
+          <label className="ak-label">
+            Tanggal rapor Semester 2
+            <input
+              className="ak-input"
+              placeholder="20 Juni 2027"
+              value={sem2Date}
+              onChange={(e) => setSem2Date(e.target.value)}
+              required
+            />
+          </label>
+          <label className="ak-label">
+            Semester aktif default
+            <select
+              className="ak-select"
+              value={activeSem}
+              onChange={(e) => setActiveSem(Number(e.target.value) === 2 ? 2 : 1)}
+            >
+              <option value={1}>Semester 1</option>
+              <option value={2}>Semester 2</option>
+            </select>
+          </label>
+          <label className="ak-check-label">
+            <input
+              type="checkbox"
+              checked={yearActive}
+              onChange={(e) => setYearActive(e.target.checked)}
+            />
+            Jadikan tahun ajaran aktif sekarang
+          </label>
+          <div className="ak-row" style={{ justifyContent: 'flex-end', marginTop: '8px' }}>
+            <button
+              type="button"
+              className="ak-btn"
+              onClick={() => setYearModalOpen(false)}
+              disabled={savingYear}
+            >
+              Batal
             </button>
-            {editingYearId && (
-              <button type="button" className="ak-btn" onClick={resetYearForm}>
-                Batal edit
-              </button>
-            )}
+            <button type="submit" className="ak-btn ak-btn-primary" disabled={savingYear}>
+              {editingYear ? <Calendar size={16} /> : <Plus size={16} />}
+              {savingYear ? 'Menyimpan...' : editingYear ? 'Simpan perubahan' : 'Tambah tahun ajaran'}
+            </button>
           </div>
         </form>
-      </section>
+      </AkhlakModal>
     </div>
   );
 }

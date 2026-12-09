@@ -7,7 +7,6 @@ import {
   Save,
   Trash2,
   Upload,
-  X,
 } from 'lucide-react';
 import { akhlakApi } from '../services/akhlakApi';
 import { GRADE_BAND_LABELS } from '../services/akhlakLogic';
@@ -23,6 +22,7 @@ import type {
   AkhlakUser,
   GradeBand,
 } from '../types/akhlak';
+import { AkhlakModal, ConfirmDeleteModal } from './AkhlakModal';
 
 interface ClassesStudentsViewProps {
   currentUser: AkhlakUser;
@@ -46,27 +46,46 @@ export function ClassesStudentsView({
   const isAdmin = currentUser.role === 'admin';
   const usersById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
   const activeUsers = useMemo(() => users.filter((u) => u.isActive), [users]);
+  const classesById = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
 
-  // Class form state
-  const [editingClassId, setEditingClassId] = useState<string | null>(null);
+  // Modal Kelas (Tambah / Edit)
+  const [classModalOpen, setClassModalOpen] = useState(false);
+  const [editingClass, setEditingClass] = useState<AkhlakClass | null>(null);
   const [className, setClassName] = useState('');
   const [gradeBand, setGradeBand] = useState<GradeBand>('3-4');
   const [fac1Id, setFac1Id] = useState(activeUsers[0]?.id ?? '');
   const [fac2Id, setFac2Id] = useState('');
   const [savingClass, setSavingClass] = useState(false);
+  const [classModalError, setClassModalError] = useState('');
 
-  // Student form & filter state
+  // Modal Hapus Kelas
+  const [deletingClass, setDeletingClass] = useState<AkhlakClass | null>(null);
+  const [deletingClassBusy, setDeletingClassBusy] = useState(false);
+  const [deletingClassError, setDeletingClassError] = useState('');
+
+  // Filter siswa
   const [classFilter, setClassFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [editingStudentId, setEditingStudentId] = useState<string | null>(null);
+
+  // Modal Siswa (Tambah / Edit)
+  const [studentModalOpen, setStudentModalOpen] = useState(false);
+  const [editingStudent, setEditingStudent] = useState<AkhlakStudent | null>(null);
   const [studentNis, setStudentNis] = useState('');
   const [studentName, setStudentName] = useState('');
   const [studentClassId, setStudentClassId] = useState(classes[0]?.id ?? '');
   const [savingStudent, setSavingStudent] = useState(false);
+  const [studentModalError, setStudentModalError] = useState('');
 
-  // Import state
+  // Modal Hapus Siswa
+  const [deletingStudent, setDeletingStudent] = useState<AkhlakStudent | null>(null);
+  const [deletingStudentBusy, setDeletingStudentBusy] = useState(false);
+  const [deletingStudentError, setDeletingStudentError] = useState('');
+
+  // Modal Impor Siswa
+  const [importModalOpen, setImportModalOpen] = useState(false);
   const [importClassId, setImportClassId] = useState(classes[0]?.id ?? '');
   const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState('');
 
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -90,36 +109,39 @@ export function ClassesStudentsView({
     });
   }, [students, classFilter, searchQuery]);
 
-  function startEditClass(cls: AkhlakClass) {
-    setEditingClassId(cls.id);
-    setClassName(cls.name);
-    setGradeBand(cls.gradeBand);
-    setFac1Id(cls.facilitator1Id);
-    setFac2Id(cls.facilitator2Id ?? '');
-    setError('');
-    setMessage('');
-  }
-
-  function resetClassForm() {
-    setEditingClassId(null);
+  function openAddClassModal() {
+    setEditingClass(null);
     setClassName('');
     setGradeBand('3-4');
     setFac1Id(activeUsers[0]?.id ?? '');
     setFac2Id('');
+    setClassModalError('');
+    setClassModalOpen(true);
+  }
+
+  function openEditClassModal(cls: AkhlakClass) {
+    setEditingClass(cls);
+    setClassName(cls.name);
+    setGradeBand(cls.gradeBand);
+    setFac1Id(cls.facilitator1Id);
+    setFac2Id(cls.facilitator2Id ?? '');
+    setClassModalError('');
+    setClassModalOpen(true);
   }
 
   async function handleSaveClass(e: FormEvent) {
     e.preventDefault();
     if (!activeYear) {
-      setError('Belum ada tahun ajaran aktif.');
+      setClassModalError('Belum ada tahun ajaran aktif.');
       return;
     }
+    setClassModalError('');
     setError('');
     setMessage('');
     setSavingClass(true);
     try {
-      if (editingClassId) {
-        await akhlakApi.updateClass(editingClassId, {
+      if (editingClass) {
+        await akhlakApi.updateClass(editingClass.id, {
           name: className,
           gradeBand,
           academicYearId: activeYear.id,
@@ -137,63 +159,64 @@ export function ClassesStudentsView({
         });
         setMessage('Kelas baru berhasil ditambahkan.');
       }
-      resetClassForm();
+      setClassModalOpen(false);
       await onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan data kelas.');
+      setClassModalError(err instanceof Error ? err.message : 'Gagal menyimpan data kelas.');
     } finally {
       setSavingClass(false);
     }
   }
 
-  async function handleDeleteClass(cls: AkhlakClass) {
-    const count = studentCountsByClass.get(cls.id) ?? 0;
-    if (count > 0) {
-      setError(`Kelas ${cls.name} masih berisi ${count} siswa. Pindahkan atau hapus siswa terlebih dahulu.`);
-      return;
-    }
-    if (!window.confirm(`Hapus kelas "${cls.name}"?`)) return;
-    setError('');
-    setMessage('');
+  async function handleConfirmDeleteClass() {
+    if (!deletingClass) return;
+    setDeletingClassError('');
+    setDeletingClassBusy(true);
     try {
-      await akhlakApi.deleteClass(cls.id);
-      if (editingClassId === cls.id) resetClassForm();
+      const removedName = deletingClass.name;
+      await akhlakApi.deleteClass(deletingClass.id);
+      setDeletingClass(null);
       await onRefresh();
-      setMessage(`Kelas ${cls.name} berhasil dihapus.`);
+      setMessage(`Kelas ${removedName} berhasil dihapus.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus kelas.');
+      setDeletingClassError(err instanceof Error ? err.message : 'Gagal menghapus kelas.');
+    } finally {
+      setDeletingClassBusy(false);
     }
   }
 
-  function startEditStudent(stu: AkhlakStudent) {
-    setEditingStudentId(stu.id);
+  function openAddStudentModal() {
+    setEditingStudent(null);
+    setStudentNis('');
+    setStudentName('');
+    setStudentClassId(classFilter || classes[0]?.id || '');
+    setStudentModalError('');
+    setStudentModalOpen(true);
+  }
+
+  function openEditStudentModal(stu: AkhlakStudent) {
+    setEditingStudent(stu);
     setStudentNis(stu.nis);
     setStudentName(stu.fullName);
     setStudentClassId(stu.classId);
-    setError('');
-    setMessage('');
-  }
-
-  function resetStudentForm() {
-    setEditingStudentId(null);
-    setStudentNis('');
-    setStudentName('');
-    setStudentClassId(classes[0]?.id ?? '');
+    setStudentModalError('');
+    setStudentModalOpen(true);
   }
 
   async function handleSaveStudent(e: FormEvent) {
     e.preventDefault();
     const targetClass = studentClassId || classes[0]?.id || '';
     if (!targetClass) {
-      setError('Tambahkan kelas terlebih dahulu sebelum mendaftarkan siswa.');
+      setStudentModalError('Tambahkan kelas terlebih dahulu sebelum mendaftarkan siswa.');
       return;
     }
+    setStudentModalError('');
     setError('');
     setMessage('');
     setSavingStudent(true);
     try {
-      if (editingStudentId) {
-        await akhlakApi.updateStudent(editingStudentId, {
+      if (editingStudent) {
+        await akhlakApi.updateStudent(editingStudent.id, {
           nis: studentNis,
           fullName: studentName,
           classId: targetClass,
@@ -207,28 +230,29 @@ export function ClassesStudentsView({
         });
         setMessage('Siswa baru berhasil ditambahkan.');
       }
-      resetStudentForm();
+      setStudentModalOpen(false);
       await onRefresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menyimpan data siswa.');
+      setStudentModalError(err instanceof Error ? err.message : 'Gagal menyimpan data siswa.');
     } finally {
       setSavingStudent(false);
     }
   }
 
-  async function handleDeleteStudent(stu: AkhlakStudent) {
-    if (!window.confirm(`Hapus siswa "${stu.fullName}" beserta seluruh riwayat nilai akhlaknya?`)) {
-      return;
-    }
-    setError('');
-    setMessage('');
+  async function handleConfirmDeleteStudent() {
+    if (!deletingStudent) return;
+    setDeletingStudentError('');
+    setDeletingStudentBusy(true);
     try {
-      await akhlakApi.deleteStudent(stu.id);
-      if (editingStudentId === stu.id) resetStudentForm();
+      const removedName = deletingStudent.fullName;
+      await akhlakApi.deleteStudent(deletingStudent.id);
+      setDeletingStudent(null);
       await onRefresh();
-      setMessage(`Siswa ${stu.fullName} berhasil dihapus.`);
+      setMessage(`Siswa ${removedName} berhasil dihapus.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus siswa.');
+      setDeletingStudentError(err instanceof Error ? err.message : 'Gagal menghapus siswa.');
+    } finally {
+      setDeletingStudentBusy(false);
     }
   }
 
@@ -238,31 +262,31 @@ export function ClassesStudentsView({
     if (!file) return;
     const targetClassId = importClassId || classes[0]?.id || '';
     if (!targetClassId) {
-      setError('Pilih kelas tujuan impor terlebih dahulu.');
+      setImportError('Pilih kelas tujuan impor terlebih dahulu.');
       return;
     }
+    setImportError('');
     setError('');
     setMessage('');
     setImporting(true);
     try {
       const rows = await parseStudentImportFile(file);
       if (rows.length === 0) {
-        setError('Tidak ditemukan baris siswa valid (butuh kolom NIS dan Nama Lengkap).');
+        setImportError('Tidak ditemukan baris siswa valid (butuh kolom NIS dan Nama Lengkap).');
         return;
       }
       const result = await akhlakApi.importStudents(targetClassId, rows);
+      setImportModalOpen(false);
       await onRefresh();
       setMessage(
         `Impor selesai: ${result.created} siswa ditambahkan, ${result.updated} diperbarui, ${result.skipped} dilewati.`,
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengimpor berkas siswa.');
+      setImportError(err instanceof Error ? err.message : 'Gagal mengimpor berkas siswa.');
     } finally {
       setImporting(false);
     }
   }
-
-  const classesById = useMemo(() => new Map(classes.map((c) => [c.id, c])), [classes]);
 
   return (
     <div className="ak-stack">
@@ -279,12 +303,19 @@ export function ClassesStudentsView({
 
       {/* Bagian 1: Kelas dan Fasilitator */}
       <section className="ak-surface ak-stack">
-        <div>
-          <h2>Kelas & Fasilitator Pengampu</h2>
-          <p className="ak-muted">
-            Setiap kelas memiliki jenjang (Kelas 1-2, 3-4, atau 5-6) yang menentukan aspek akhlak aktif,
-            serta mendukung 1 atau 2 fasilitator untuk kolom tanda tangan grafik.
-          </p>
+        <div className="ak-row-between">
+          <div>
+            <h2>Kelas & Fasilitator Pengampu ({classes.length})</h2>
+            <p className="ak-muted">
+              Jenjang kelas menentukan aspek akhlak aktif dan mendukung 1 atau 2 fasilitator pada kolom tanda tangan grafik.
+            </p>
+          </div>
+          {isAdmin && (
+            <button type="button" className="ak-btn ak-btn-primary" onClick={openAddClassModal}>
+              <Plus size={16} />
+              Tambah kelas
+            </button>
+          )}
         </div>
 
         <div className="ak-table-wrap">
@@ -324,11 +355,11 @@ export function ClassesStudentsView({
                     <td>{studentCountsByClass.get(cls.id) ?? 0} siswa</td>
                     {isAdmin && (
                       <td>
-                        <div className="ak-row">
+                        <div className="ak-row" style={{ flexWrap: 'nowrap' }}>
                           <button
                             type="button"
                             className="ak-btn ak-btn-sm"
-                            onClick={() => startEditClass(cls)}
+                            onClick={() => openEditClassModal(cls)}
                           >
                             <Edit3 size={15} />
                             Edit
@@ -336,7 +367,10 @@ export function ClassesStudentsView({
                           <button
                             type="button"
                             className="ak-btn ak-btn-sm ak-btn-danger"
-                            onClick={() => handleDeleteClass(cls)}
+                            onClick={() => {
+                              setDeletingClassError('');
+                              setDeletingClass(cls);
+                            }}
                           >
                             <Trash2 size={15} />
                             Hapus
@@ -350,194 +384,42 @@ export function ClassesStudentsView({
             </tbody>
           </table>
         </div>
-
-        {isAdmin && (
-          <form className="ak-stack-sm" onSubmit={handleSaveClass}>
-            <div className="ak-row-between">
-              <h3>{editingClassId ? 'Edit Kelas' : 'Tambah Kelas Baru'}</h3>
-              {editingClassId && (
-                <button type="button" className="ak-btn ak-btn-sm" onClick={resetClassForm}>
-                  <X size={15} />
-                  Batal edit
-                </button>
-              )}
-            </div>
-            <div className="ak-grid-4">
-              <label className="ak-label">
-                Nama kelas
-                <input
-                  className="ak-input"
-                  placeholder="Contoh: 4 Tabuhan atau 2 Al-Fatih"
-                  value={className}
-                  onChange={(e) => setClassName(e.target.value)}
-                  required
-                />
-              </label>
-              <label className="ak-label">
-                Jenjang kelas
-                <select
-                  className="ak-select"
-                  value={gradeBand}
-                  onChange={(e) => setGradeBand(e.target.value as GradeBand)}
-                >
-                  <option value="1-2">Kelas 1-2</option>
-                  <option value="3-4">Kelas 3-4</option>
-                  <option value="5-6">Kelas 5-6</option>
-                </select>
-              </label>
-              <label className="ak-label">
-                Fasilitator 1 (wajib)
-                <select
-                  className="ak-select"
-                  value={fac1Id}
-                  onChange={(e) => setFac1Id(e.target.value)}
-                  required
-                >
-                  {activeUsers.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.fullName}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="ak-label">
-                Fasilitator 2 (opsional)
-                <select
-                  className="ak-select"
-                  value={fac2Id}
-                  onChange={(e) => setFac2Id(e.target.value)}
-                >
-                  <option value="">Tidak ada (1 fasilitator)</option>
-                  {activeUsers
-                    .filter((u) => u.id !== fac1Id)
-                    .map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.fullName}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            </div>
-            <div className="ak-row">
-              <button type="submit" className="ak-btn ak-btn-primary" disabled={savingClass}>
-                {editingClassId ? <Save size={16} /> : <Plus size={16} />}
-                {savingClass
-                  ? 'Menyimpan...'
-                  : editingClassId
-                    ? 'Simpan perubahan kelas'
-                    : 'Tambah kelas'}
-              </button>
-            </div>
-          </form>
-        )}
       </section>
 
-      {/* Bagian 2: Daftar Siswa & Impor */}
+      {/* Bagian 2: Daftar Siswa */}
       <section className="ak-surface ak-stack">
         <div className="ak-row-between">
           <div>
             <h2>Daftar Siswa ({filteredStudents.length})</h2>
             <p className="ak-muted">
-              Kelola siswa per kelas, tambah satu per satu, atau impor massal dari CSV/Excel.
+              Kelola data siswa per kelas, tambah satu per satu, atau impor massal dari berkas CSV/Excel.
             </p>
           </div>
           <div className="ak-row">
-            <button type="button" className="ak-btn ak-btn-sm" onClick={downloadStudentTemplateCsv}>
-              <Download size={15} />
-              Template CSV
+            <button
+              type="button"
+              className="ak-btn"
+              disabled={classes.length === 0}
+              onClick={() => {
+                setImportClassId(classFilter || classes[0]?.id || '');
+                setImportError('');
+                setImportModalOpen(true);
+              }}
+            >
+              <Upload size={16} />
+              Impor CSV / Excel
             </button>
-            <button type="button" className="ak-btn ak-btn-sm" onClick={downloadStudentTemplateXlsx}>
-              <Download size={15} />
-              Template Excel
+            <button
+              type="button"
+              className="ak-btn ak-btn-primary"
+              disabled={classes.length === 0}
+              onClick={openAddStudentModal}
+            >
+              <Plus size={16} />
+              Tambah siswa
             </button>
           </div>
         </div>
-
-        <form className="ak-stack-sm" onSubmit={handleSaveStudent}>
-          <div className="ak-row-between">
-            <h3>{editingStudentId ? 'Edit Data Siswa' : 'Tambah Siswa'}</h3>
-            {editingStudentId && (
-              <button type="button" className="ak-btn ak-btn-sm" onClick={resetStudentForm}>
-                <X size={15} />
-                Batal edit
-              </button>
-            )}
-          </div>
-          <div className="ak-grid-3">
-            <label className="ak-label">
-              Nomor Induk Siswa (NIS)
-              <input
-                className="ak-input"
-                placeholder="Contoh: 25260011"
-                value={studentNis}
-                onChange={(e) => setStudentNis(e.target.value)}
-                required
-              />
-            </label>
-            <label className="ak-label">
-              Nama lengkap siswa
-              <input
-                className="ak-input"
-                placeholder="Contoh: Kanaya Rengganis Wicaksono"
-                value={studentName}
-                onChange={(e) => setStudentName(e.target.value)}
-                required
-              />
-            </label>
-            <label className="ak-label">
-              Kelas
-              <select
-                className="ak-select"
-                value={studentClassId || classes[0]?.id || ''}
-                onChange={(e) => setStudentClassId(e.target.value)}
-                required
-              >
-                {classes.map((cls) => (
-                  <option key={cls.id} value={cls.id}>
-                    {cls.name} ({GRADE_BAND_LABELS[cls.gradeBand]})
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div className="ak-row-between">
-            <button type="submit" className="ak-btn ak-btn-primary" disabled={savingStudent}>
-              {editingStudentId ? <Save size={16} /> : <Plus size={16} />}
-              {savingStudent
-                ? 'Menyimpan...'
-                : editingStudentId
-                  ? 'Simpan perubahan siswa'
-                  : 'Tambah siswa'}
-            </button>
-
-            <div className="ak-row">
-              <select
-                className="ak-select"
-                style={{ width: 'auto' }}
-                aria-label="Kelas tujuan impor"
-                value={importClassId || classes[0]?.id || ''}
-                onChange={(e) => setImportClassId(e.target.value)}
-              >
-                {classes.map((cls) => (
-                  <option key={cls.id} value={cls.id}>
-                    Impor ke: {cls.name}
-                  </option>
-                ))}
-              </select>
-              <label className="ak-btn">
-                <Upload size={16} />
-                {importing ? 'Mengimpor...' : 'Impor CSV / Excel'}
-                <input
-                  type="file"
-                  accept=".csv,.xlsx,.xls"
-                  hidden
-                  disabled={importing}
-                  onChange={handleImportFile}
-                />
-              </label>
-            </div>
-          </div>
-        </form>
 
         <div className="ak-grid-2">
           <label className="ak-label">
@@ -604,7 +486,7 @@ export function ClassesStudentsView({
                         )}
                       </td>
                       <td>
-                        <div className="ak-row">
+                        <div className="ak-row" style={{ flexWrap: 'nowrap' }}>
                           <button
                             type="button"
                             className="ak-btn ak-btn-sm ak-btn-primary"
@@ -616,7 +498,7 @@ export function ClassesStudentsView({
                           <button
                             type="button"
                             className="ak-btn ak-btn-sm"
-                            onClick={() => startEditStudent(stu)}
+                            onClick={() => openEditStudentModal(stu)}
                           >
                             <Edit3 size={15} />
                             Edit
@@ -624,7 +506,10 @@ export function ClassesStudentsView({
                           <button
                             type="button"
                             className="ak-btn ak-btn-sm ak-btn-danger"
-                            onClick={() => handleDeleteStudent(stu)}
+                            onClick={() => {
+                              setDeletingStudentError('');
+                              setDeletingStudent(stu);
+                            }}
                           >
                             <Trash2 size={15} />
                             Hapus
@@ -639,6 +524,246 @@ export function ClassesStudentsView({
           </table>
         </div>
       </section>
+
+      {/* Modal Tambah / Edit Kelas */}
+      <AkhlakModal
+        open={classModalOpen}
+        title={editingClass ? 'Edit Data Kelas' : 'Tambah Kelas Baru'}
+        subtitle="Atur nama kelas, jenjang aspek akhlak, serta 1 atau 2 fasilitator pengampu."
+        onClose={() => setClassModalOpen(false)}
+      >
+        <form className="ak-stack-sm" onSubmit={handleSaveClass}>
+          {classModalError && (
+            <div className="ak-alert ak-alert-error" role="alert">
+              {classModalError}
+            </div>
+          )}
+          <label className="ak-label">
+            Nama kelas
+            <input
+              className="ak-input"
+              placeholder="Contoh: 4 Tabuhan atau 2 Al-Fatih"
+              value={className}
+              onChange={(e) => setClassName(e.target.value)}
+              required
+            />
+          </label>
+          <label className="ak-label">
+            Jenjang kelas
+            <select
+              className="ak-select"
+              value={gradeBand}
+              onChange={(e) => setGradeBand(e.target.value as GradeBand)}
+            >
+              <option value="1-2">Kelas 1-2</option>
+              <option value="3-4">Kelas 3-4</option>
+              <option value="5-6">Kelas 5-6</option>
+            </select>
+          </label>
+          <label className="ak-label">
+            Fasilitator 1 (wajib)
+            <select
+              className="ak-select"
+              value={fac1Id}
+              onChange={(e) => setFac1Id(e.target.value)}
+              required
+            >
+              {activeUsers.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.fullName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="ak-label">
+            Fasilitator 2 (opsional)
+            <select
+              className="ak-select"
+              value={fac2Id}
+              onChange={(e) => setFac2Id(e.target.value)}
+            >
+              <option value="">Tidak ada (1 fasilitator)</option>
+              {activeUsers
+                .filter((u) => u.id !== fac1Id)
+                .map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.fullName}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <div className="ak-row" style={{ justifyContent: 'flex-end', marginTop: '8px' }}>
+            <button
+              type="button"
+              className="ak-btn"
+              onClick={() => setClassModalOpen(false)}
+              disabled={savingClass}
+            >
+              Batal
+            </button>
+            <button type="submit" className="ak-btn ak-btn-primary" disabled={savingClass}>
+              {editingClass ? <Save size={16} /> : <Plus size={16} />}
+              {savingClass ? 'Menyimpan...' : editingClass ? 'Simpan perubahan' : 'Tambah kelas'}
+            </button>
+          </div>
+        </form>
+      </AkhlakModal>
+
+      {/* Modal Konfirmasi Hapus Kelas */}
+      <ConfirmDeleteModal
+        open={Boolean(deletingClass)}
+        title="Hapus Kelas"
+        description={
+          deletingClass
+            ? `Yakin ingin menghapus kelas "${deletingClass.name}"? Kelas hanya dapat dihapus jika sudah tidak memiliki siswa.`
+            : ''
+        }
+        busy={deletingClassBusy}
+        error={deletingClassError}
+        onClose={() => setDeletingClass(null)}
+        onConfirm={() => void handleConfirmDeleteClass()}
+      />
+
+      {/* Modal Tambah / Edit Siswa */}
+      <AkhlakModal
+        open={studentModalOpen}
+        title={editingStudent ? 'Edit Data Siswa' : 'Tambah Siswa Baru'}
+        subtitle="Nama lengkap siswa akan dicetak pada kotak identitas Grafik Pencapaian Siswa."
+        onClose={() => setStudentModalOpen(false)}
+      >
+        <form className="ak-stack-sm" onSubmit={handleSaveStudent}>
+          {studentModalError && (
+            <div className="ak-alert ak-alert-error" role="alert">
+              {studentModalError}
+            </div>
+          )}
+          <label className="ak-label">
+            Nomor Induk Siswa (NIS)
+            <input
+              className="ak-input"
+              placeholder="Contoh: 25260011"
+              value={studentNis}
+              onChange={(e) => setStudentNis(e.target.value)}
+              required
+            />
+          </label>
+          <label className="ak-label">
+            Nama lengkap siswa
+            <input
+              className="ak-input"
+              placeholder="Contoh: Kanaya Rengganis Wicaksono"
+              value={studentName}
+              onChange={(e) => setStudentName(e.target.value)}
+              required
+            />
+          </label>
+          <label className="ak-label">
+            Kelas
+            <select
+              className="ak-select"
+              value={studentClassId || classes[0]?.id || ''}
+              onChange={(e) => setStudentClassId(e.target.value)}
+              required
+            >
+              {classes.map((cls) => (
+                <option key={cls.id} value={cls.id}>
+                  {cls.name} ({GRADE_BAND_LABELS[cls.gradeBand]})
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="ak-row" style={{ justifyContent: 'flex-end', marginTop: '8px' }}>
+            <button
+              type="button"
+              className="ak-btn"
+              onClick={() => setStudentModalOpen(false)}
+              disabled={savingStudent}
+            >
+              Batal
+            </button>
+            <button type="submit" className="ak-btn ak-btn-primary" disabled={savingStudent}>
+              {editingStudent ? <Save size={16} /> : <Plus size={16} />}
+              {savingStudent ? 'Menyimpan...' : editingStudent ? 'Simpan perubahan' : 'Tambah siswa'}
+            </button>
+          </div>
+        </form>
+      </AkhlakModal>
+
+      {/* Modal Konfirmasi Hapus Siswa */}
+      <ConfirmDeleteModal
+        open={Boolean(deletingStudent)}
+        title="Hapus Data Siswa"
+        description={
+          deletingStudent
+            ? `Yakin ingin menghapus siswa "${deletingStudent.fullName}" (NIS ${deletingStudent.nis}) beserta seluruh riwayat nilai akhlaknya?`
+            : ''
+        }
+        busy={deletingStudentBusy}
+        error={deletingStudentError}
+        onClose={() => setDeletingStudent(null)}
+        onConfirm={() => void handleConfirmDeleteStudent()}
+      />
+
+      {/* Modal Impor Siswa Massal */}
+      <AkhlakModal
+        open={importModalOpen}
+        title="Impor Daftar Siswa (CSV / Excel)"
+        subtitle="Siapkan berkas berisi kolom NIS dan Nama Lengkap, lalu pilih kelas tujuan."
+        onClose={() => setImportModalOpen(false)}
+      >
+        <div className="ak-stack-sm">
+          {importError && (
+            <div className="ak-alert ak-alert-error" role="alert">
+              {importError}
+            </div>
+          )}
+          <div className="ak-row">
+            <button type="button" className="ak-btn ak-btn-sm" onClick={downloadStudentTemplateCsv}>
+              <Download size={15} />
+              Unduh template CSV
+            </button>
+            <button type="button" className="ak-btn ak-btn-sm" onClick={downloadStudentTemplateXlsx}>
+              <Download size={15} />
+              Unduh template Excel
+            </button>
+          </div>
+          <label className="ak-label">
+            Kelas tujuan impor
+            <select
+              className="ak-select"
+              value={importClassId || classes[0]?.id || ''}
+              onChange={(e) => setImportClassId(e.target.value)}
+            >
+              {classes.map((cls) => (
+                <option key={cls.id} value={cls.id}>
+                  {cls.name} ({GRADE_BAND_LABELS[cls.gradeBand]})
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="ak-row" style={{ justifyContent: 'flex-end', marginTop: '8px' }}>
+            <button
+              type="button"
+              className="ak-btn"
+              onClick={() => setImportModalOpen(false)}
+              disabled={importing}
+            >
+              Batal
+            </button>
+            <label className="ak-btn ak-btn-primary">
+              <Upload size={16} />
+              {importing ? 'Mengimpor...' : 'Pilih berkas CSV / Excel'}
+              <input
+                type="file"
+                accept=".csv,.xlsx,.xls"
+                hidden
+                disabled={importing}
+                onChange={handleImportFile}
+              />
+            </label>
+          </div>
+        </div>
+      </AkhlakModal>
     </div>
   );
 }
