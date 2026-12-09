@@ -4,7 +4,6 @@ import type {
   PeriodMode,
 } from '../../types/akhlak';
 import {
-  getPeriodLabel,
   getReportDateForPeriod,
   type StudentAkhlakSummary,
 } from '../../services/akhlakLogic';
@@ -52,26 +51,6 @@ export function AkhlakSummaryChartSheet({
         <rect x="0" y="0" width={PAGE_W} height={PAGE_H} fill="#ffffff" />
 
         {/* Judul kaligrafi kanan atas */}
-        <text
-          x="44"
-          y="42"
-          fontFamily="Plus Jakarta Sans, sans-serif"
-          fontSize="10.5"
-          fontWeight="600"
-          fill="#555555"
-        >
-          {settings.name}
-        </text>
-        <text
-          x="44"
-          y="58"
-          fontFamily="Plus Jakarta Sans, sans-serif"
-          fontSize="10"
-          fill="#666666"
-        >
-          {getPeriodLabel(period)} | Tahun Ajaran {academicYear?.name ?? '-'}
-        </text>
-
         <text
           x={PAGE_W - 44}
           y="74"
