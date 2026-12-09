@@ -1,0 +1,73 @@
+:root {
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.4375rem;
+  --text-2xl: 1.75rem;
+  --text-display-s: clamp(1.875rem, 2.5vw + 0.9rem, 2.5rem);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --color-paper: #ffffff;
+  --color-paper-2: #f4f8fd;
+  --color-paper-3: #e8f1fb;
+  --color-ink: #0e1733;
+  --color-ink-2: #253357;
+  --color-muted: #56617c;
+  --color-rule: #d9e3f0;
+
+  --color-primary: #28378f;
+  --color-primary-deep: #1b2668;
+  --color-primary-soft: #e7eafa;
+  --color-accent: #00aeef;
+  --color-accent-ink: #0a2340;
+  --color-accent-soft: #e2f6fe;
+  --color-focus: #28378f;
+  --color-control-line: #7e8aa3;
+  --color-on-dark: #ffffff;
+  --color-on-dark-muted: #b9c8e6;
+  --color-on-dark-rule: #3a4a9e;
+
+  --color-error: #a3231f;
+  --color-error-soft: #fdeceb;
+  --color-success: #1d6b45;
+  --color-success-soft: #e8f5ee;
+  --color-warning: #8a5300;
+  --color-warning-soft: #fff5e1;
+
+  --color-scrim: rgba(14, 23, 51, 0.56);
+  --color-print-paper: #ffffff;
+  --color-print-ink: #111111;
+  --color-print-canvas: #e8eef6;
+
+  --font-display: "Playfair Display", Georgia, "Times New Roman", serif;
+  --font-body: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-script: "Caveat", cursive;
+
+  --radius-sm: 8px;
+  --radius-input: 10px;
+  --radius-card: 16px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+
+  --shadow-card: 0 12px 28px -22px #0e1733;
+  --shadow-modal: 0 28px 64px -24px #0e1733;
+
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+
+  --dur-micro: 140ms;
+  --dur-short: 220ms;
+
+  --sidebar-w: 272px;
+  --topbar-h: 64px;
+  --z-sticky: 200;
+  --z-sidebar: 300;
+  --z-modal: 400;
+}

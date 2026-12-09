@@ -1,0 +1,31 @@
+{
+  "name": "hic-rapor-akhlak",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:api": "bun --watch server/src/index.ts",
+    "dev:web": "vite",
+    "build": "vite build",
+    "start": "bun run server/src/index.ts",
+    "db:seed": "bun run server/src/db/seed-cli.ts",
+    "test": "bun test"
+  },
+  "dependencies": {
+    "@elysiajs/cors": "^1.3.3",
+    "drizzle-orm": "^0.44.2",
+    "elysia": "^1.3.4",
+    "lucide-react": "^1.25.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.15",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.2.0"
+  }
+}
