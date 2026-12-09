@@ -166,26 +166,6 @@ export function AkhlakDetailSheet({
 
               {/* Header halaman */}
               <text
-                x="38"
-                y="38"
-                fontFamily="Plus Jakarta Sans, sans-serif"
-                fontSize="11"
-                fontWeight="600"
-                fill="#444444"
-              >
-                {student.fullName} ({classItem.name})
-              </text>
-              <text
-                x="38"
-                y="54"
-                fontFamily="Plus Jakarta Sans, sans-serif"
-                fontSize="10"
-                fill="#666666"
-              >
-                Tahun Ajaran {academicYear?.name ?? '-'} | Halaman {pageIndex + 1} dari {pages.length}
-              </text>
-
-              <text
                 x={PAGE_W - 42}
                 y="68"
                 textAnchor="end"
