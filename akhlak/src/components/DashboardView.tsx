@@ -146,7 +146,7 @@ export function DashboardView({
       <section className="ak-surface ak-stack-sm">
         <div className="ak-row-between">
           <div>
-            <h2>Rekap 13 Nilai Mulia</h2>
+            <h2>Rekap Akhlak Terpuji</h2>
             <p className="ak-muted">
               Rata-rata persentase capaian siswa berdasarkan skor bulanan skala 1 sampai 3.
             </p>
