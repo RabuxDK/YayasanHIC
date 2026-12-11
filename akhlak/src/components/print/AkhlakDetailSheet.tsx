@@ -235,11 +235,11 @@ export function AkhlakDetailSheet({
                 {[
                   { label: 'Nama', x: 56, colon: 112, value: student.fullName.toUpperCase(), row: 0 },
                   { label: 'Semester', x: 56, colon: 112, value: semesterLabel, row: 1 },
-                  { label: 'Kelas', x: 412, colon: 462, value: classItem.name.toUpperCase(), row: 0 },
+                  { label: 'Kelas', x: 412, colon: 528, value: classItem.name.toUpperCase(), row: 0 },
                   {
                     label: 'Tahun Pelajaran',
                     x: 412,
-                    colon: 516,
+                    colon: 528,
                     value: academicYear?.name ?? '-',
                     row: 1,
                   },
