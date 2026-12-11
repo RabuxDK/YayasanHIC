@@ -364,6 +364,7 @@ export function PrintCenterView({
                   <AkhlakDetailSheet
                     student={previewSummary.student}
                     classItem={previewSummary.classItem}
+                    settings={data.settings}
                     academicYear={activeYear}
                     nobleValues={data.nobleValues}
                     aspects={data.aspects}

@@ -467,6 +467,7 @@ export function App() {
               <AkhlakDetailSheet
                 student={summary.student}
                 classItem={summary.classItem}
+                settings={data.settings}
                 academicYear={activeYear}
                 nobleValues={data.nobleValues}
                 aspects={data.aspects}

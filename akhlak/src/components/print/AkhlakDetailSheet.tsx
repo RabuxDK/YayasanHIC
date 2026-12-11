@@ -1,6 +1,7 @@
 import type {
   AcademicYear,
   AkhlakClass,
+  AkhlakSettings,
   AkhlakStudent,
   MonthlyScore,
   NobleValue,
@@ -24,6 +25,7 @@ interface DetailGroupChunk {
 interface AkhlakDetailSheetProps {
   student: AkhlakStudent;
   classItem: AkhlakClass;
+  settings: AkhlakSettings;
   academicYear: AcademicYear | undefined;
   nobleValues: NobleValue[];
   aspects: ValueAspect[];
@@ -33,12 +35,12 @@ interface AkhlakDetailSheetProps {
 
 const PAGE_W = 794;
 const PAGE_H = 1123;
-const HEADER_HEIGHT = 86;
+const HEADER_HEIGHT = 230;
 const GROUP_HEADER_H = 74;
 const GROUP_GAP = 22;
-const BAND_X = [286, 312, 338] as const;
-const MONTH_START_X = 396;
-const MONTH_STEP_X = 31;
+const LEVEL_LABEL_X = 300;
+const MONTH_START_X = 320;
+const MONTH_STEP_X = 38;
 const LEVEL_OFFSETS = [13, 28, 43] as const; // score 3, 2, 1
 
 function wrapText(text: string, maxChars: number): string[] {
@@ -89,6 +91,21 @@ function paginateGroups(
     let remaining = [...nvAspects];
     let chunkIdx = 0;
 
+    // Usahakan satu Nilai Mulia utuh dalam satu halaman. Pindahkan ke halaman
+    // berikutnya bila muat satu halaman, supaya tidak terpotong jadi "Lanjutan".
+    const totalGroupH =
+      GROUP_HEADER_H + nvAspects.reduce((sum, asp) => sum + measureAspectHeight(asp), 0);
+    const pageCapacity = maxBottom - (HEADER_HEIGHT + 14);
+    if (
+      currentPage.length > 0 &&
+      totalGroupH <= pageCapacity &&
+      currentY + totalGroupH > maxBottom
+    ) {
+      pages.push(currentPage);
+      currentPage = [];
+      currentY = HEADER_HEIGHT + 14;
+    }
+
     while (remaining.length > 0) {
       const firstRowH = measureAspectHeight(remaining[0]);
       if (currentPage.length > 0 && currentY + GROUP_HEADER_H + firstRowH > maxBottom) {
@@ -135,6 +152,7 @@ function paginateGroups(
 export function AkhlakDetailSheet({
   student,
   classItem,
+  settings,
   academicYear,
   nobleValues,
   aspects,
@@ -144,6 +162,8 @@ export function AkhlakDetailSheet({
   const pages = paginateGroups(nobleValues, aspects);
   const lookup = buildScoreLookup(scores, student.id, academicYear?.id ?? '');
   const visibleMonths = new Set(getPeriodMonths(period));
+  const semesterLabel =
+    period === 'sem1' ? '1' : period === 'sem2' ? '2' : '1 & 2';
 
   if (pages.length === 0) {
     return null;
@@ -164,18 +184,101 @@ export function AkhlakDetailSheet({
             >
               <rect x="0" y="0" width={PAGE_W} height={PAGE_H} fill="#ffffff" />
 
-              {/* Header halaman */}
+              {/* Kop rapor: logo, judul lembaga, dan identitas siswa */}
+              <image
+                href={settings.logoUrl || '/images/logo-hic-320.png'}
+                x={(PAGE_W - 68) / 2}
+                y="14"
+                width="68"
+                height="68"
+                preserveAspectRatio="xMidYMid meet"
+              />
               <text
-                x={PAGE_W - 42}
-                y="68"
-                textAnchor="end"
-                fontFamily="Caveat, cursive"
-                fontSize="54"
-                fontWeight="700"
+                x={PAGE_W / 2}
+                y="106"
+                textAnchor="middle"
+                fontFamily="Plus Jakarta Sans, sans-serif"
+                fontSize="22"
+                fontWeight="800"
+                letterSpacing="0.04em"
                 fill="#111111"
               >
-                Rapor Akhlak
+                RAPORT AKHLAK
               </text>
+              <text
+                x={PAGE_W / 2}
+                y="130"
+                textAnchor="middle"
+                fontFamily="Plus Jakarta Sans, sans-serif"
+                fontSize="13.5"
+                fontWeight="700"
+                letterSpacing="0.03em"
+                fill="#111111"
+              >
+                RUMAH QUR'AN HIDAYATUL ILMI CENDEKIA
+              </text>
+              <line x1="44" y1="144" x2="750" y2="144" stroke="#333333" strokeWidth="1.15" />
+
+              <g>
+                <rect
+                  x="44"
+                  y="156"
+                  width="706"
+                  height="70"
+                  fill="none"
+                  stroke="#333333"
+                  strokeWidth="1.15"
+                />
+                <line x1="400" y1="156" x2="400" y2="226" stroke="#333333" strokeWidth="0.9" />
+                <line x1="44" y1="191" x2="750" y2="191" stroke="#333333" strokeWidth="0.9" />
+
+                {[
+                  { label: 'Nama', x: 56, colon: 112, value: student.fullName.toUpperCase(), row: 0 },
+                  { label: 'Semester', x: 56, colon: 112, value: semesterLabel, row: 1 },
+                  { label: 'Kelas', x: 412, colon: 462, value: classItem.name.toUpperCase(), row: 0 },
+                  {
+                    label: 'Tahun Pelajaran',
+                    x: 412,
+                    colon: 516,
+                    value: academicYear?.name ?? '-',
+                    row: 1,
+                  },
+                ].map((field) => {
+                  const y = field.row === 0 ? 180 : 215;
+                  return (
+                    <g key={field.label}>
+                      <text
+                        x={field.x}
+                        y={y}
+                        fontFamily="Plus Jakarta Sans, sans-serif"
+                        fontSize="11.5"
+                        fill="#444444"
+                      >
+                        {field.label}
+                      </text>
+                      <text
+                        x={field.colon}
+                        y={y}
+                        fontFamily="Plus Jakarta Sans, sans-serif"
+                        fontSize="11.5"
+                        fill="#444444"
+                      >
+                        :
+                      </text>
+                      <text
+                        x={field.colon + 12}
+                        y={y}
+                        fontFamily="Plus Jakarta Sans, sans-serif"
+                        fontSize={field.label === 'Nama' && field.value.length > 28 ? '11.5' : '12.5'}
+                        fontWeight="700"
+                        fill="#111111"
+                      >
+                        {field.value}
+                      </text>
+                    </g>
+                  );
+                })}
+              </g>
 
               {chunks.map((chunk) => {
                 const groupTop = groupCursorY;
@@ -207,12 +310,6 @@ export function AkhlakDetailSheet({
                 const pillX = 36 + (234 - pillW);
                 const pillY = groupTop + (GROUP_HEADER_H - pillH - 12);
 
-                const bandDefs = [
-                  { key: '1-2', label: 'Kelas 1-2', x: BAND_X[0], check: (a: ValueAspect) => a.applies12 },
-                  { key: '3-4', label: 'Kelas 3-4', x: BAND_X[1], check: (a: ValueAspect) => a.applies34 },
-                  { key: '5-6', label: 'Kelas 5-6', x: BAND_X[2], check: (a: ValueAspect) => a.applies56 },
-                ] as const;
-
                 return (
                   <g key={`${chunk.nobleValue.id}-${pageIndex}`}>
                     {/* Speech-bubble pill gelap untuk judul Nilai Mulia */}
@@ -243,41 +340,6 @@ export function AkhlakDetailSheet({
                       </text>
                     ))}
 
-                    {/* Label vertikal 3 jenjang */}
-                    {bandDefs.map((bd) => {
-                      const activeRowIndices = rowMetrics
-                        .map((rm, idx) => (bd.check(rm.aspect) ? idx : -1))
-                        .filter((idx) => idx >= 0);
-                      const firstActive = activeRowIndices[0];
-                      const lastActive = activeRowIndices[activeRowIndices.length - 1];
-                      const isStudentBand = classItem.gradeBand === bd.key;
-
-                      return (
-                        <g key={bd.key}>
-                          <text
-                            transform={`translate(${bd.x + 4}, ${rowsStartY - 8}) rotate(-90)`}
-                            fontFamily="Plus Jakarta Sans, sans-serif"
-                            fontSize="10.5"
-                            fontWeight={isStudentBand ? '700' : '600'}
-                            fill="#111111"
-                          >
-                            {bd.label}
-                          </text>
-                          {firstActive !== undefined && lastActive !== undefined && (
-                            <line
-                              x1={bd.x}
-                              y1={rowMetrics[firstActive].y + LEVEL_OFFSETS[0]}
-                              x2={bd.x}
-                              y2={rowMetrics[lastActive].y + LEVEL_OFFSETS[0]}
-                              stroke="#111111"
-                              strokeWidth="1.35"
-                              strokeDasharray="5 5"
-                            />
-                          )}
-                        </g>
-                      );
-                    })}
-
                     {/* Label vertikal 12 bulan */}
                     {AKHLAK_MONTHS.map((m, mIdx) => {
                       const mx = MONTH_START_X + mIdx * MONTH_STEP_X;
@@ -295,7 +357,7 @@ export function AkhlakDetailSheet({
                       );
                     })}
 
-                    {/* Baris aspek + titik jenjang + matriks 12 bulan × 3 level */}
+                    {/* Baris aspek + matriks 12 bulan × 3 level */}
                     {rowMetrics.map((rm) => {
                       const plottedPoints: { x: number; y: number; score: ScoreValue }[] = [];
                       AKHLAK_MONTHS.forEach((m, mIdx) => {
@@ -328,26 +390,11 @@ export function AkhlakDetailSheet({
                             </text>
                           ))}
 
-                          {/* Lingkaran jenjang kelas yang berlaku */}
-                          {bandDefs.map((bd) =>
-                            bd.check(rm.aspect) ? (
-                              <circle
-                                key={bd.key}
-                                cx={bd.x}
-                                cy={rm.y + LEVEL_OFFSETS[0]}
-                                r="4.2"
-                                fill="#ffffff"
-                                stroke="#111111"
-                                strokeWidth={classItem.gradeBand === bd.key ? '2' : '1.4'}
-                              />
-                            ) : null,
-                          )}
-
                           {/* Label level 3>, 2>, 1> */}
                           {[3, 2, 1].map((lvl, idx) => (
                             <text
                               key={lvl}
-                              x="378"
+                              x={LEVEL_LABEL_X}
                               y={rm.y + LEVEL_OFFSETS[idx] + 3.5}
                               textAnchor="end"
                               fontFamily="Plus Jakarta Sans, sans-serif"
