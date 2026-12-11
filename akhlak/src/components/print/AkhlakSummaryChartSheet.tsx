@@ -26,6 +26,9 @@ const PLOT_LEFT = 72;
 const PLOT_RIGHT = 750;
 const CONCLUSION_FONT = 12.5;
 const CONCLUSION_LINE_H = 20;
+const CONCLUSION_TEXT_X = 64;
+const CONCLUSION_TEXT_W = 666; // tepi kanan kotak 750 dikurangi margin 20
+const CONCLUSION_MAX_CHARS = 95;
 
 const BAR_COLORS = [
   { front: '#2f5bd8', side: '#1f3f9e', top: '#6f93f0' },
@@ -135,7 +138,7 @@ export function AkhlakSummaryChartSheet({
   const barW = Math.max(18, Math.min(76, slotW * 0.5));
   const depthX = Math.min(16, barW * 0.3);
   const depthY = depthX * 0.55;
-  const conclusionLines = wrapWords(buildConclusion(summary), 91, 6);
+  const conclusionLines = wrapWords(buildConclusion(summary), CONCLUSION_MAX_CHARS, 6);
   const conclusionH = 50 + Math.max(0, conclusionLines.length - 1) * CONCLUSION_LINE_H;
   const labelLayouts = items.map((item) => layoutLabel(item.nobleValue.title, slotW));
   const labelsBottom =
@@ -184,7 +187,7 @@ export function AkhlakSummaryChartSheet({
         </text>
 
         {/* Kotak Identitas: Nama & Kelas */}
-        <g>
+        <g transform="translate(0 20)">
           <rect
             x="44"
             y="102"
@@ -404,15 +407,21 @@ export function AkhlakSummaryChartSheet({
             fontSize={CONCLUSION_FONT}
             fill="#111111"
           >
-            {conclusionLines.map((line, lineIdx) => (
-              <tspan
-                key={lineIdx}
-                x="64"
-                y={conclusionTop + 34 + lineIdx * CONCLUSION_LINE_H}
-              >
-                {line}
-              </tspan>
-            ))}
+            {conclusionLines.map((line, lineIdx) => {
+              const isLast = lineIdx === conclusionLines.length - 1;
+              const justify = !isLast || line.length >= CONCLUSION_MAX_CHARS * 0.6;
+              return (
+                <tspan
+                  key={lineIdx}
+                  x={CONCLUSION_TEXT_X}
+                  y={conclusionTop + 34 + lineIdx * CONCLUSION_LINE_H}
+                  textLength={justify ? CONCLUSION_TEXT_W : undefined}
+                  lengthAdjust="spacing"
+                >
+                  {line}
+                </tspan>
+              );
+            })}
           </text>
         </g>
 
