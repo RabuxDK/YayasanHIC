@@ -13,7 +13,7 @@ const API_BASE = (import.meta.env.PUBLIC_RAPOT_API_URL || '/api/rapot')
   .trim()
   .replace(/\/+$/, '');
 
-async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, {
@@ -31,6 +31,10 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   if (!res.ok) {
+    if (res.status === 401 && path.startsWith('/daily-plan')) {
+      window.location.replace('/login');
+      throw new Error('Sesi berakhir. Silakan masuk kembali.');
+    }
     let message = `Permintaan gagal (HTTP ${res.status}).`;
     try {
       const body = (await res.json()) as { message?: string; error?: string };

@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { getCurrentUser, loginRapot } from '../../../services/rapotApi';
+import { BookOpen, CalendarDays, ChevronRight, LogOut } from 'lucide-react';
+import { getCurrentUser, loginRapot, logoutRapot } from '../../../services/rapotApi';
+import type { RapotUser } from '../../../types/rapot';
 
 export function LoginForm() {
+  const [account, setAccount] = useState<RapotUser | null>(null);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -16,10 +19,7 @@ export function LoginForm() {
     getCurrentUser()
       .then((user) => {
         if (!active) return;
-        if (user) {
-          window.location.replace('/rapot');
-          return;
-        }
+        setAccount(user);
         setCheckingSession(false);
       })
       .catch(() => {
@@ -45,19 +45,52 @@ export function LoginForm() {
 
     setSubmitting(true);
     try {
-      await loginRapot(username.trim(), password);
-      window.location.assign('/rapot');
+      setAccount(await loginRapot(username.trim(), password));
+      setPassword('');
+      setShowPassword(false);
+      setSubmitting(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal masuk. Coba ulangi beberapa saat lagi.');
       setSubmitting(false);
     }
   }
 
+  async function signOut() {
+    setSubmitting(true);
+    setError('');
+    try {
+      await logoutRapot();
+      setAccount(null);
+      setUsername('');
+    } catch {
+      setError('Gagal keluar. Periksa koneksi dan coba lagi.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  if (account) return (
+    <section className="login-card" aria-labelledby="portal-heading">
+      <div className="login-card-head">
+        <h2 id="portal-heading" tabIndex={-1} autoFocus>Pilih portal</h2>
+        <p>{account.fullName} · {account.role === 'admin' ? 'Kepala sekolah' : 'Guru'}</p>
+      </div>
+      <nav aria-label="Pilihan portal" className="portal-choices">
+        <a href="/rapot"><BookOpen aria-hidden />Portal Rapot Santri<ChevronRight aria-hidden /></a>
+        <a href="/daily-plan"><CalendarDays aria-hidden />Daily Plan<ChevronRight aria-hidden /></a>
+      </nav>
+      {error && <p role="alert" className="field-error">{error}</p>}
+      <button className="btn btn-quiet" onClick={signOut} disabled={submitting}>
+        <LogOut size={18} aria-hidden />{submitting ? 'Keluar...' : 'Keluar'}
+      </button>
+    </section>
+  );
+
   return (
     <section className="login-card" aria-labelledby="login-form-heading">
       <div className="login-card-head">
-        <h2 id="login-form-heading">Masuk ke meja kerja</h2>
-        <p>Gunakan akun guru kelas atau admin lembaga yang telah terdaftar.</p>
+        <h2 id="login-form-heading">Masuk ke portal</h2>
+        <p>Gunakan akun guru atau kepala sekolah yang sudah terdaftar.</p>
       </div>
 
       {checkingSession ? (
@@ -139,7 +172,7 @@ export function LoginForm() {
             disabled={submitting}
             aria-busy={submitting}
           >
-            {submitting ? 'Memeriksa akun...' : 'Masuk ke portal rapot'}
+            {submitting ? 'Memeriksa akun...' : 'Masuk'}
           </button>
         </form>
       )}

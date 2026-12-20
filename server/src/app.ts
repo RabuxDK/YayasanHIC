@@ -3,6 +3,8 @@ import { cors } from '@elysiajs/cors';
 import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import { randomBytes } from 'node:crypto';
 import type { AppDb } from './db/client';
+import { dailyRoutes } from './daily/routes';
+import type { Generator } from './daily/generate';
 import {
   academicTerms,
   classes,
@@ -36,6 +38,7 @@ import {
 
 export interface CreateRapotAppOptions {
   db: AppDb;
+  generate?: Generator;
   cookieSecure?: boolean;
   corsOrigins?: string[];
 }
@@ -82,6 +85,10 @@ export function createRapotApp(options: CreateRapotAppOptions) {
       }),
     )
     .onError(({ code, error, set }) => {
+      if (code === 'NOT_FOUND') {
+        set.status = 404;
+        return { message: 'Rute tidak ditemukan.' };
+      }
       if (code === 'VALIDATION') {
         set.status = 400;
         return { message: 'Data permintaan tidak valid. Periksa kembali isian formulir.' };
@@ -94,6 +101,8 @@ export function createRapotApp(options: CreateRapotAppOptions) {
       set.status = 500;
       return { message };
     })
+
+    .use(dailyRoutes(db, options.generate))
 
     // Health check
     .get('/health', () => ({

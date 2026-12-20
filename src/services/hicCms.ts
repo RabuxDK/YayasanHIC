@@ -501,7 +501,7 @@ export interface HicCmsData {
 function buildHicContent(cms: CmsResponse | null, source: 'cms' | 'offline'): HicCmsData {
   const s = cms?.sections ?? {};
 
-  const envSiteUrl = import.meta.env.PUBLIC_SITE_URL;
+  const envSiteUrl = import.meta.env.PUBLIC_SITE_URL ?? '';
   const siteUrl = isValidHttpUrl(envSiteUrl)
     ? envSiteUrl.trim().replace(/\/$/, '')
     : cms?.domain

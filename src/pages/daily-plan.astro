@@ -1,0 +1,14 @@
+---
+import '../styles/rapot.css';
+import '../styles/daily-plan.css';
+import Layout from '../layouts/Layout.astro';
+import { DailyPlanApp } from '../components/islands/daily/DailyPlanApp';
+import { getHicContent } from '../services/hicCms';
+
+const { site } = await getHicContent();
+---
+
+<Layout title={`Daily Plan | ${site.name}`} description="Rencana pembelajaran harian guru." noIndex={true}>
+  <noscript>Aktifkan JavaScript untuk membuka Daily Plan.</noscript>
+  <DailyPlanApp client:only="react" />
+</Layout>

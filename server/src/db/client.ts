@@ -33,6 +33,26 @@ export function ensureSchema(sqlite: Database): void {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS daily_settings (
+      id INTEGER PRIMARY KEY,
+      config TEXT NOT NULL,
+      balance INTEGER NOT NULL DEFAULT 300 CHECK (balance >= 0)
+    );
+    CREATE TABLE IF NOT EXISTS daily_plans (
+      id TEXT PRIMARY KEY,
+      owner_id TEXT NOT NULL REFERENCES users(id),
+      plan TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS daily_plans_by_owner ON daily_plans(owner_id, created_at);
+    CREATE TABLE IF NOT EXISTS daily_usage (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      actor TEXT NOT NULL,
+      change INTEGER NOT NULL,
+      reason TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS sessions (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -140,7 +160,9 @@ export function ensureSchema(sqlite: Database): void {
   }
 }
 
-export function createDb(dbPath = process.env.DATABASE_PATH || './data/rapot.sqlite') {
+export const databasePath = () => process.env.DATABASE_PATH || './data/rapot.sqlite';
+
+export function createDb(dbPath = databasePath()) {
   const isMemory = dbPath === ':memory:';
   const resolvedPath = isMemory ? ':memory:' : resolve(dbPath);
   if (!isMemory) {

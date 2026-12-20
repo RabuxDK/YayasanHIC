@@ -33,6 +33,27 @@ export const users = sqliteTable('users', {
   createdAt: text('created_at').notNull(),
 });
 
+export const dailySettings = sqliteTable('daily_settings', {
+  id: integer('id').primaryKey(),
+  config: text('config', { mode: 'json' }).$type<import('../daily/model').Settings>().notNull(),
+  balance: integer('balance').notNull().default(300),
+});
+
+export const dailyPlans = sqliteTable('daily_plans', {
+  id: text('id').primaryKey(),
+  ownerId: text('owner_id').notNull().references(() => users.id),
+  plan: text('plan', { mode: 'json' }).$type<import('../daily/model').Plan>().notNull(),
+  createdAt: text('created_at').notNull(),
+});
+
+export const dailyUsage = sqliteTable('daily_usage', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  actor: text('actor').notNull(),
+  change: integer('change').notNull(),
+  reason: text('reason').notNull(),
+  createdAt: text('created_at').notNull(),
+});
+
 export const sessions = sqliteTable('sessions', {
   id: text('id').primaryKey(),
   userId: text('user_id')

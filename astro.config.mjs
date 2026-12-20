@@ -12,7 +12,7 @@ export default defineConfig({
       changefreq: 'weekly',
       priority: 0.8,
       lastmod: new Date(),
-      filter: (page) => !/\/(login|rapot)(\/|$)/.test(page),
+      filter: (page) => !/\/(login|rapot|daily-plan)(\/|$)/.test(page),
     }),
   ],
   vite: {
@@ -33,6 +33,9 @@ export default defineConfig({
         'react/jsx-runtime',
         'react/jsx-dev-runtime',
         '@astrojs/react/client.js',
+        'lucide-react',
+        'jspdf',
+        'jspdf-autotable',
       ],
     },
     resolve: {

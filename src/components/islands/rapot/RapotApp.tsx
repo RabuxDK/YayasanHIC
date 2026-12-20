@@ -140,6 +140,9 @@ export function RapotApp() {
     try {
       const payload = await fetchBootstrap();
       setData(payload);
+      if (!isRefresh && location.hash === '#teachers' && payload.user.role === 'admin') {
+        setTab('teachers');
+      }
       setActiveTermId((prev) => {
         if (prev && payload.terms.some((t) => t.id === prev)) return prev;
         const activeTerm = payload.terms.find((t) => t.isActive) ?? payload.terms[0];
@@ -545,6 +548,9 @@ export function RapotApp() {
             </div>
 
             <nav className="rapot-sidenav" aria-label="Menu portal rapot">
+              <a href="/login" className="rapot-nav-btn">
+                <Layers size={18} aria-hidden="true" /> Pilih portal
+              </a>
               {primaryMenu.map((item) => {
                 const Icon = item.icon;
                 return (
