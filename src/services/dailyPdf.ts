@@ -298,7 +298,7 @@ export function renderPlan(plan: Plan, logo: string, letterhead: string) {
       bodyStyles: { cellPadding: 0 },
       didParseCell: data => {
         if (data.section === 'body') {
-          data.cell.styles.minCellHeight = data.row.index === 0 ? 40 : 32;
+          data.cell.styles.minCellHeight = data.row.index === 0 ? 52 : 32;
         }
       },
       didDrawCell: data => {
@@ -308,7 +308,7 @@ export function renderPlan(plan: Plan, logo: string, letterhead: string) {
         if (data.row.index === 0) {
           const iconData = intelligenceIcons[label];
           if (iconData) {
-            const iconSize = 28;
+            const iconSize = 44;
             const ix = data.cell.x + (data.cell.width - iconSize) / 2;
             const iy = data.cell.y + (data.cell.height - iconSize) / 2;
             pdf.addImage(iconData, 'PNG', ix, iy, iconSize, iconSize, `mi-${data.column.index}`);
@@ -476,7 +476,7 @@ export function renderPlan(plan: Plan, logo: string, letterhead: string) {
 
   // ==================== PAGE HEADERS & FOOTERS ====================
   const size = pdf.getImageProperties(logo);
-  const logoMax = 42;
+  const logoMax = 44;
   const scale = logoMax / Math.max(size.width, size.height);
   const letterheadLines = letterhead
     .split('\n')
@@ -486,32 +486,46 @@ export function renderPlan(plan: Plan, logo: string, letterhead: string) {
   for (let page = 1; page <= pdf.getNumberOfPages(); page++) {
     pdf.setPage(page);
 
-    // Logo frame at top-left
-    pdf.setDrawColor('#4a6e94').setLineWidth(0.6).rect(30, 16, 46, 46);
+    const kopY = 14;
+    const kopH = 50;
+    const logoBoxW = 46;
+    const bannerX = 81;
+    const bannerW = width - 30 - bannerX;
+
+    // Logo frame at top-left (white fill + crisp blue border matching reference kop)
+    pdf.setFillColor('#ffffff').setDrawColor('#4a8bd0').setLineWidth(1.0);
+    pdf.rect(30, kopY, logoBoxW, kopH, 'FD');
     pdf.addImage(
       logo,
       'PNG',
-      53 - (size.width * scale) / 2,
-      39 - (size.height * scale) / 2,
+      30 + (logoBoxW - size.width * scale) / 2,
+      kopY + (kopH - size.height * scale) / 2,
       size.width * scale,
       size.height * scale,
       'logo',
     );
 
-    // Letterhead banner at top-right (light slate-blue box + solid blue bottom bar)
-    pdf.setFillColor('#dde6ef').setDrawColor('#9cb3c9').setLineWidth(0.5);
-    pdf.rect(82, 16, width - 112, 39, 'FD');
-    pdf.setFillColor('#1e82c4').rect(82, 55, width - 112, 7, 'F');
+    // Letterhead banner: light grey top + sky-blue mid strip + deep-blue bottom strip + outer blue border
+    const greyH = 36;
+    const midBlueH = 5.5;
+    const botBlueH = kopH - greyH - midBlueH;
+    pdf.setFillColor('#e6e7e9').rect(bannerX, kopY, bannerW, greyH, 'F');
+    pdf.setFillColor('#7fc8f2').rect(bannerX, kopY + greyH, bannerW, midBlueH, 'F');
+    pdf.setFillColor('#0088cc').rect(bannerX, kopY + greyH + midBlueH, bannerW, botBlueH, 'F');
+    pdf.setDrawColor('#4a8bd0').setLineWidth(1.0).rect(bannerX, kopY, bannerW, kopH, 'S');
 
     if (letterheadLines.length > 0) {
-      pdf.setTextColor('#334155').setFont('helvetica', 'normal').setFontSize(7.5);
-      const startTextY = letterheadLines.length === 1 ? 39 : letterheadLines.length === 2 ? 34 : 28;
-      letterheadLines.slice(0, 3).forEach((line, idx) => {
-        pdf.text(line, width - 38, startTextY + idx * 9.5, { align: 'right', maxWidth: width - 128 });
+      pdf.setTextColor('#222222').setFont('helvetica', 'normal').setFontSize(7.5);
+      const shown = letterheadLines.slice(0, 3);
+      const lineStep = 8.5;
+      const bottomBaseY = kopY + greyH - 4.5;
+      const startTextY = bottomBaseY - (shown.length - 1) * lineStep;
+      shown.forEach((line, idx) => {
+        pdf.text(line, width - 38, startTextY + idx * lineStep, { align: 'right', maxWidth: bannerW - 16 });
       });
     } else {
       pdf.setTextColor('#152949').setFont('times', 'bold').setFontSize(13);
-      pdf.text(header.school, width - 38, 40, { align: 'right', maxWidth: width - 128 });
+      pdf.text(header.school, width - 38, kopY + greyH - 12, { align: 'right', maxWidth: bannerW - 16 });
     }
 
     // Footer: horizontal line on left followed by school name on right (matching reference PDF)
