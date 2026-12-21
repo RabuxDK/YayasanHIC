@@ -17,6 +17,7 @@ export const requestPlan: Generator = async (header, settings, retry) => {
     JSON.stringify(choices),
     'Aims dan rubric masing-masing tiga entri sesuai urutan ' + aspects.join(', ') + '. Jangan ulangi nama aspek dalam aims.',
     'Gunakan pembelajaran mendalam berkesadaran, bermakna dan menggembirakan. Variasikan metode sesuai topik seperti tanya jawab, ceramah, praktik langsung, diskusi, proyek dan gallery walk.',
+    'Selalu gunakan istilah "Fasilitator" untuk menyebut pendidik di seluruh bagian kegiatan, refleksi, dan rubrik. Jangan pernah menggunakan kata "Guru".',
     'Tulis 3 pertanyaan pemantik dan 4 refleksi fasilitator. Sertakan ringkasan materi serta media. Tanpa lampiran atau soal tambahan.',
     'Ringkas untuk empat halaman A4. Maksimal 3 poin per daftar kecuali refleksi dan langkah inti. Usahakan 140 karakter per poin, 220 per langkah inti, 100 per sel rubrik.',
     'Jumlah minutes pada opening, semua steps dan closing harus tepat ' + header.minutes + ' menit.',
@@ -35,12 +36,25 @@ export const requestPlan: Generator = async (header, settings, retry) => {
   return data.choices?.[0]?.message?.content ?? '';
 };
 
+function replaceGuruWithFasilitator<T>(value: T): T {
+  if (typeof value === 'string') {
+    return value.replace(/\bGuru\b/g, 'Fasilitator').replace(/\bguru\b/g, 'fasilitator') as T;
+  }
+  if (Array.isArray(value)) return value.map(replaceGuruWithFasilitator) as T;
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k, replaceGuruWithFasilitator(v)]),
+    ) as T;
+  }
+  return value;
+}
+
 export async function generateContent(generate: Generator, header: Header, settings: Settings) {
   for (const retry of [false, true]) {
     try {
       const raw = JSON.parse(await generate(header, settings, retry));
       const content = validateContent(raw, settings, header.minutes);
-      if (content) return content;
+      if (content) return replaceGuruWithFasilitator(content);
     } catch (error) {
       if (!(error instanceof SyntaxError)) break;
     }

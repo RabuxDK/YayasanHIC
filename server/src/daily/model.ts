@@ -21,7 +21,8 @@ export const aspects = ['Pengetahuan', 'Keterampilan', 'Sikap'];
 export const levels = { improving: 'Improving', good: 'Good', excellent: 'Excellent', formative: 'Asesmen formatif' };
 export const defaultSettings = {
   school: 'SD Sekolah Alam Cikeas', city: 'Gunung Putri', head: 'Ely Yuniawati, S.Pd.',
-  logo: '', letterhead: '',
+  logo: '',
+  letterhead: 'Komplek Puri Cikeas Indah\nJl. Letda Natsir, Nagrak, Gunungputri, Bogor- Indonesia\nTelp: 021-8231985 Faks: 021-8231986 Website: www.sacikeas.com',
   pillars: ['Akhlakul Karimah', 'Kebangsaan', 'Logika Ilmiah', 'Kepemimpinan', 'Kewirausahaan'],
   values: ['Takwa Kepada Tuhan YME', 'Mandiri dan Inisiatif', 'Berani dan Bertanggung Jawab',
     'Jujur', 'Ikhlas Berbagi dan Memberi Manfaat', 'Kreatif dan Inovatif', 'Tauladan yang Baik',

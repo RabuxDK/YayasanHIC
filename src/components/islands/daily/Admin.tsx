@@ -46,7 +46,7 @@ export function Admin({ config, usage, balance, submit, changed }: {
         <TextField label="Sekolah" value={value.school} change={school => patch({ school })} />
         <TextField label="Kepala sekolah" value={value.head} change={head => patch({ head })} />
         <TextField label="Kota" value={value.city} change={city => patch({ city })} />
-        <TextField label="Alamat di kop (opsional)" value={value.letterhead} optional limit={220}
+        <TextField label="Alamat di kop (opsional, maksimal 3 baris)" value={value.letterhead} multi optional limit={220}
           change={letterhead => patch({ letterhead })} />
       </div>
       <div className="dp-actions">

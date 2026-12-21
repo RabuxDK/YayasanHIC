@@ -243,7 +243,7 @@ export function DailyPlanApp() {
       </aside>
       <main className="rapot-content dp-stack" id="konten">
         <div className="dp-row">
-          <div><p>{user.fullName} · {isAdmin ? 'Kepala sekolah' : 'Guru'}</p>
+          <div><p>{user.fullName} · {isAdmin ? 'Kepala sekolah' : 'Fasilitator'}</p>
             <h1>{tab === 'create' && draft ? (teacherOwns ? 'Edit Daily Plan' : 'Lihat Daily Plan') : tabs[tab]}</h1>
           </div>
           <strong>Kuota AI tersisa {balance} kali</strong>

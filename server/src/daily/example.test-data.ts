@@ -1,7 +1,7 @@
 import type { Content, Header } from './model';
 
 export const sampleHeader: Header = {
-  author: 'Guru Kelas 5', subject: 'PKN', school: 'SD Sekolah Alam Cikeas', grade: '5 / C',
+  author: 'Fasilitator Kelas 5', subject: 'PKN', school: 'SD Sekolah Alam Cikeas', grade: '5 / C',
   week: '17 / 1', topic: 'Pelaksanaan Norma dan Aturan', allocation: '2 JP @30 menit',
   minutes: 60, year: '2026/2027', semester: 'Gasal', theme: 'Living Beings and Environment',
 };
@@ -26,7 +26,7 @@ export const sampleContent: Content = {
   meaning: 'Aturan piket membagi tanggung jawab. Saat satu anggota meninggalkan tugasnya, teman lain harus menyelesaikan lebih banyak pekerjaan. Kelas dapat menyepakati cara yang adil untuk saling membantu.',
   questions: [
     'Pernahkah kamu menyelesaikan tugas piket teman? Apa yang kamu rasakan?',
-    'Mengapa kita tetap perlu menjaga kelas saat guru tidak berada di ruangan?',
+    'Mengapa kita tetap perlu menjaga kelas saat fasilitator tidak berada di ruangan?',
     'Bagaimana cara menegur teman yang meninggalkan sampah tanpa mempermalukannya?',
   ],
   opening: { minutes: 10, actions: [
